@@ -1,0 +1,47 @@
+# Persistent source deployment. Docker deployments use docker compose up -d.
+#
+# Install:
+#   sudo cp deploy/postroom.service /etc/systemd/system/postroom.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now postroom
+# Logs: journalctl -u postroom -f
+
+[Unit]
+Description=postroom multi-account mail monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# WorkingDirectory determines the application and local data/ locations; change it to your path.
+WorkingDirectory=/opt/postroom
+# Confirm the absolute node path with `which node` (as the service user:
+# `sudo -u postroom sh -c 'command -v node'`); nvm installs under
+# ~/.nvm/versions/ and are usually invisible to a system user, so a system
+# Node (e.g. /usr/bin/node) is the norm here. Do not guess the path.
+ExecStart=/usr/bin/node dist/src/server.js
+
+# After SIGTERM the app finishes the current poll before exiting.
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=10
+
+# Run with a low-privilege user (create it and give it the application
+# directory before first start):
+#   sudo useradd -r -s /usr/sbin/nologin postroom
+#   sudo chown -R postroom:postroom /opt/postroom
+User=postroom
+Group=postroom
+NoNewPrivileges=true
+# The filesystem is read-only except the application directory (its data/
+# and key live there by default). If you move the data elsewhere, point
+# ReadWritePaths at that directory instead.
+ProtectSystem=strict
+ReadWritePaths=/opt/postroom
+PrivateTmp=true
+# Behind a trusted HTTPS reverse proxy that strips/rewrites client-supplied
+# X-Forwarded-* headers, also set TRUSTED_PROXY=true in the environment
+# (see docs/deployment.md); without it the forwarded protocol is not
+# trusted and the HTTPS channel gate refuses proxied requests.
+
+[Install]
+WantedBy=multi-user.target

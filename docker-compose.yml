@@ -1,0 +1,56 @@
+# postroom — start with:  docker compose up -d
+# Then read the setup address and one-time code from:  docker compose logs postroom
+#
+# The application itself reads no .env file: every setting is made in the web
+# view and stored in the volumes below (see docs/deployment.md). Compose
+# *does* read a .env in this directory for its own variable interpolation —
+# currently only TRUSTED_PROXY, below; unset it means false.
+# The project is named here rather than taken from the directory, so the
+# volumes below keep their names wherever the file is kept.
+name: postroom
+services:
+  postroom:
+    # The published image, pinned to a release. To upgrade: change the tag
+    # here, then `docker compose pull` — with a pinned tag Compose will not
+    # re-pull on its own. See docker-compose.build.yml to build from this
+    # checkout instead.
+    image: ghcr.io/itswl/postroom:0.1.0
+    container_name: postroom
+    restart: unless-stopped
+    init: true
+    # The app needs no Linux capabilities and gains nothing from setuid.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The root filesystem is read-only: everything the service writes lives
+    # in the two volumes below (plus scratch space in /tmp). Verified with a
+    # full poll cycle against read-only copies of both volumes.
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      # 仅当 postroom 前面是可信的 HTTPS 反代（它负责剥离/重写客户端自带的转发头）时设为 true；
+      # 通过 SSH 隧道/仅本机使用时保持 false（默认）。见 docs/deployment.md。
+      - TRUSTED_PROXY=${TRUSTED_PROXY:-false}
+    ports:
+      # Only this machine can reach it. From elsewhere, use an SSH tunnel
+      # (ssh -N -L 8410:127.0.0.1:8410 you@server) or an HTTPS reverse proxy.
+      - "127.0.0.1:8410:8410"
+    volumes:
+      # The database: settings, encrypted credentials and triage records.
+      - postroom-data:/app/data
+      # The key the credentials are encrypted with. Back both up; neither is
+      # of use without the other.
+      - postroom-secrets:/app/secrets
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Lets the current poll finish after a stop.
+    stop_grace_period: 60s
+
+volumes:
+  postroom-data:
+  postroom-secrets:

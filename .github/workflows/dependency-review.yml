@@ -1,0 +1,19 @@
+name: dependency review
+
+# Every pull request gets a diff of what its dependency changes pull in —
+# known vulnerabilities, licence changes, packages GitHub has flagged.
+# Free on public repos; it reads the dependency graph the PR already carries.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # v5.0.1: upstream publishes no floating v5 tag ref.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

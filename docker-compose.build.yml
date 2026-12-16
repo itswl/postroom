@@ -1,0 +1,11 @@
+# Build from source after code changes or when a local image is needed:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# The default docker-compose.yml pulls a published image and does not build.
+
+services:
+  postroom:
+    build: .
+    image: postroom:local
+    pull_policy: never
