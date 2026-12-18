@@ -14,7 +14,7 @@ services:
     # here, then `docker compose pull` — with a pinned tag Compose will not
     # re-pull on its own. See docker-compose.build.yml to build from this
     # checkout instead.
-    image: ghcr.io/itswl/postroom:0.1.0
+    image: ghcr.io/itswl/postroom:0.1.1
     container_name: postroom
     restart: unless-stopped
     init: true
