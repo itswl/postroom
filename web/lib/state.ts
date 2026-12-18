@@ -3,6 +3,7 @@
  * place is open, how the page looks, and what it is saying in a toast.
  */
 import { signal } from '@preact/signals';
+import { onStep } from './layers.ts';
 import { ApiError, call, readSession, whenSignedOut, type Session } from './api.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Key } from './strings.ts';
@@ -285,6 +286,16 @@ window.addEventListener('hashchange', () => {
 
 export function go(hash: string, replace = false): void {
   if (hash === location.hash || (hash === '#/' && location.hash === '')) return;
+  if (!replace && onStep()) {
+    // Gone to from a sheet or menu that closes on this very move (the palette's choice, the phone's menu): the
+    // destination takes the layer's step in the history, so there is no step left under it to walk back through
+    // (lib/layers.ts), and the entry beneath is the place to walk back to.
+    history.replaceState(null, '', hash);
+    arrival.value = 'link';
+    cameFromInside = true;
+    route.value = parseRoute(hash);
+    return;
+  }
   ownMove = true;
   if (replace) {
     history.replaceState(history.state, '', hash);

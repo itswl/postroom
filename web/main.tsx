@@ -105,18 +105,24 @@ function MenuSheet(props: { open: boolean; onClose: () => void }): JSX.Element |
   const now = overview.value;
   const needs = (now?.needsYou ?? 0) + (now?.proposals ?? 0);
   const [installHint, setInstallHint] = useState(false);
+  // A place is gone to through go(), which gives it the sheet's step in the history: followed as a plain link, it
+  // would stand over a step left behind, to be walked back through later as an entry that shows nothing (lib/layers.ts).
+  const choose = (event: MouseEvent, hash: string): void => { event.preventDefault(); props.onClose(); go(hash); };
   return (
     <Sheet open={props.open} onClose={props.onClose} title="postroom">
       <div role="menu">
-        {PLACE_ORDER.map((entry) => (
-          <a
-            class="menu-item" role="menuitem" href={hashOf({ place: entry })} key={entry} aria-current={route.value.place === entry ? 'page' : undefined}
-            onClick={() => props.onClose()}
-          >
-            <Icon name={PLACE_ICON[entry]} />{t(`place.${entry}` as Key)}
-            {entry === 'inbox' && needs > 0 && <span class="end danger t-strong">{needs}</span>}
-          </a>
-        ))}
+        {PLACE_ORDER.map((entry) => {
+          const hash = hashOf({ place: entry });
+          return (
+            <a
+              class="menu-item" role="menuitem" href={hash} key={entry} aria-current={route.value.place === entry ? 'page' : undefined}
+              onClick={(event) => choose(event, hash)}
+            >
+              <Icon name={PLACE_ICON[entry]} />{t(`place.${entry}` as Key)}
+              {entry === 'inbox' && needs > 0 && <span class="end danger t-strong">{needs}</span>}
+            </a>
+          );
+        })}
         <div class="menu-sep" />
         <button class="menu-item" role="menuitem" onClick={nextLook}>
           <Icon name={look.value === 'dark' ? 'moon' : 'sun'} />{t('shell.look')}<span class="end">{t(`shell.look.${look.value}` as Key)}</span>
