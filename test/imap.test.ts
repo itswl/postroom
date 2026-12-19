@@ -126,7 +126,9 @@ const fake = vi.hoisted(() => {
         uid: message.uid,
         size: message.size ?? message.source.length,
         envelope: {
-          messageId: message.messageId, subject: 'subject', date: new Date('2026-11-12T02:00:00Z'),
+          messageId: message.messageId, subject: 'subject',
+          // A message put with `date: null` has no Date header at all.
+          ...(message.date === null ? {} : { date: new Date('2026-11-12T02:00:00Z') }),
           from: [{ name: 'Sender', address: 'sender@example.com' }], to: [{ address: 'me@qq.com' }],
         },
         bodyStructure: structure,
@@ -219,7 +221,11 @@ const fake = vi.hoisted(() => {
 vi.mock('imapflow', () => ({ ImapFlow: fake.ImapFlow }));
 // No DNS in these tests: the pinning lookup's cold/warm variance would
 // otherwise eat the sign-in spacing the tests below measure.
-vi.mock('../src/host-pin.js', () => ({ pinHost: async (host: string) => ({ host }) }));
+// A test may act while a name is being pinned: the window connectInteractive has before it signs in.
+const pinning = vi.hoisted(() => ({ whilePinning: undefined as (() => void) | undefined }));
+vi.mock('../src/host-pin.js', () => ({
+  pinHost: async (host: string) => { pinning.whilePinning?.(); return { host }; },
+}));
 // A mailbox that signs in with a token gets one here without a token file or a provider.
 const tokens = vi.hoisted(() => ({ asked: 0 }));
 vi.mock('../src/imap/auth.js', async (original) => ({
@@ -234,10 +240,11 @@ import {
 import {
   appendToSent, applyWebMailAction, connect, connectAttempts, fetchAttachmentByMessageId, fetchAttachmentManifestByMessageId,
   fetchByMessageId, fetchReadableByMessageId, imapErrorText, inspectMailSafety, isOversizedLookback, isTransientConnectError,
-  MAIL_ACTIONS, MailActionError, orderLookupFolders, resolveActionDestination, retryDelayMs, selectFetchUids,
+  MAIL_ACTIONS, MailActionError, orderLookupFolders, pollerIdOf, resolveActionDestination, retryDelayMs, selectFetchUids,
   sentFolderPath, WEB_MAIL_ACTIONS,
 } from '../src/imap/client.js';
 import { resolveFolders } from '../src/imap/folders.js';
+import { fallbackMessageId } from '../src/imap/message.js';
 import { defaultBackend } from '../src/web-actions.js';
 import type { ListResponse } from 'imapflow';
 import type { Account } from '../src/config.js';
@@ -247,6 +254,25 @@ const OUTLOOK: Account = {
   host: 'outlook.office365.com', port: 993, auth: 'outlook_oauth', folders: ['INBOX'], useSsl: true,
 };
 const QQ: Account = { ...OUTLOOK, name: 'QQ', provider: 'qq', auth: 'password', password: 'x' };
+
+describe('the id made up for a message without a Message-ID', () => {
+  const envelope = { messageId: undefined, subject: 'Hello', date: undefined, from: [{ name: 'Sender', address: 'sender@example.com' }] };
+
+  it('is made from the message and never from the moment of the call when it has no date either', () => {
+    const id = pollerIdOf(ME, envelope, 7)!;
+    expect(id).toMatch(/^<generated-[0-9a-f]{32}@postroom>$/);
+    // The same each time it is read: nothing stored under the first id could be found, opened or moved again otherwise.
+    expect(pollerIdOf(ME, envelope, 7)).toBe(id);
+    expect(id).toBe(fallbackMessageId(ME.username, { date: '', subject: 'Hello', from: 'sender@example.com', uid: 7 }));
+  });
+
+  it('is made from the message’s date when it has one that reads as a date', () => {
+    const at = new Date('2026-11-12T02:00:00Z');
+    expect(pollerIdOf(ME, { ...envelope, date: at }, 7))
+      .toBe(fallbackMessageId(ME.username, { date: at.toISOString(), subject: 'Hello', from: 'sender@example.com', uid: 7 }));
+    expect(pollerIdOf(ME, { ...envelope, date: 'not a date' as unknown as Date }, 7)).toBe(pollerIdOf(ME, envelope, 7));
+  });
+});
 
 describe('IMAP fetch caps', () => {
   it('takes the oldest UIDs first so a cap does not skip the backlog', () => {
@@ -1190,6 +1216,23 @@ describe('connecting for someone who is waiting', () => {
     const client = await connectInteractive(ME, { attemptMs: 200, hedgeAfterMs: 15, attempts: 3 });
     expect(client.usable).toBe(true);
     client.close();
+  });
+
+  it('given up on while its name was being pinned, signs in to nothing', async () => {
+    // The abort lands after the attempt began and before its connection was made: a sign-in spent then would be
+    // one nobody waits for, and one more presented to a provider that throttles bursts.
+    const controller = new AbortController();
+    let duringPin = 0;
+    pinning.whilePinning = () => { duringPin += 1; controller.abort(); };
+    try {
+      const failure = await connectInteractive(ME, quick, { signal: controller.signal }).catch((error: unknown) => error);
+      expect(duringPin).toBe(1);
+      expect(String(failure)).toMatch(/given up on before it signed in/);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(fake.server.calls.filter((call) => call === 'connect')).toHaveLength(0);
+    } finally {
+      pinning.whilePinning = undefined;
+    }
   });
 
   it('a slower twin that connects after the winner says goodbye instead of lingering', async () => {

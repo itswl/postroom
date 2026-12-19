@@ -393,9 +393,11 @@ export async function connectInteractive(
       let client: ImapFlow;
       try {
         client = await newClient(account, auth, { connectionTimeout: attemptMs, greetingTimeout: attemptMs });
-        // Stopped while the name was being pinned: this attempt does not
-        // sign in after all, and is not left running behind the stop.
-        if (stopped) {
+        // Stopped, or given up on, while the name was being pinned: this
+        // attempt does not sign in after all, and is not left running behind
+        // the stop. A sign-in spent here would be one nobody waits for, and
+        // one more presented to a provider that throttles bursts.
+        if (stopped || settled) {
           running -= 1;
           hangUp(client);
           return;
