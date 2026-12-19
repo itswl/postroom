@@ -132,6 +132,23 @@ describe('the gate', () => {
     expect(activity(store).filter((entry) => entry.proposalId === second!.id && entry.outcome === 'done').map((entry) => entry.op)).toEqual(['mark_handled']);
   });
 
+  it('carries a proposal out once when two decisions on it are made at the same moment', async () => {
+    const store = seeded();
+    await asAgent(store, APPRENTICE, 'mark_handled', { messageId: 'k2', reason: 'paid' }, { backend });
+    const [asked] = listProposals(store);
+    // Both read the proposal as waiting before either settles it: one does the act, the other is told it was decided.
+    const settled = await Promise.allSettled([
+      asOwner(store, 'decide_proposal', { id: asked!.id, decision: 'approve' }, { backend }),
+      asOwner(store, 'decide_proposal', { id: asked!.id, decision: 'approve' }, { backend }),
+    ]);
+    expect(settled.filter((entry) => entry.status === 'fulfilled')).toHaveLength(1);
+    const refused = settled.find((entry) => entry.status === 'rejected') as PromiseRejectedResult;
+    expect(await refusalOf(Promise.reject(refused.reason))).toMatchObject({ code: 'ACTION_REFUSED' });
+    // The act ran once: one done line, not two.
+    expect(activity(store).filter((entry) => entry.op === 'mark_handled' && entry.outcome === 'done')).toHaveLength(1);
+    expect(store.getMail('k2')!.handledAt).not.toBeNull();
+  });
+
   it('writes an approved act in the name of the agent that asked, even one no longer in the list', async () => {
     const store = seeded();
     await asAgent(store, APPRENTICE, 'mark_handled', { messageId: 'k2', reason: 'paid' }, { backend });

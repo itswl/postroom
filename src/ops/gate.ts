@@ -284,7 +284,28 @@ function propose(env: Env, name: string, rule: Standing, args: Record<string, un
  * changes. Rejected, nothing runs. Either way the agent is told, in the
  * owner's words when there are any.
  */
+/**
+ * Decisions under way, by proposal: made one after another. Two made at the
+ * same moment (a double tap on Do it, or an approval racing a turn-down)
+ * would both read the proposal as waiting, and both carry it out.
+ */
+const deciding = new Map<number, Promise<unknown>>();
+
 export async function decide(
+  env: Env, id: number, decision: 'approve' | 'reject', note?: string, changes?: Record<string, unknown>,
+): Promise<{ proposal: Proposal; result?: unknown; error?: { code: string; message: string } }> {
+  const earlier = deciding.get(id);
+  const work = (earlier ? earlier.then(() => undefined, () => undefined) : Promise.resolve())
+    .then(() => decideNow(env, id, decision, note, changes));
+  deciding.set(id, work);
+  try {
+    return await work;
+  } finally {
+    if (deciding.get(id) === work) deciding.delete(id);
+  }
+}
+
+async function decideNow(
   env: Env, id: number, decision: 'approve' | 'reject', note?: string, changes?: Record<string, unknown>,
 ): Promise<{ proposal: Proposal; result?: unknown; error?: { code: string; message: string } }> {
   const store = env.store;
