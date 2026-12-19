@@ -21,6 +21,17 @@ const HEAD = [
 ];
 
 describe('what the reader gets', () => {
+  it('shows a header no longer than the store keeps one, however much a sender folds into it', async () => {
+    const long = 'x'.repeat(5000);
+    const message = await parseReadable(eml(
+      `From: "${long}" <billing@stripe.com>`, 'To: Me <me@gmail.com>', `Subject: ${long}`, 'Message-ID: <inv-4821@stripe.com>',
+      `In-Reply-To: <${long}>`, `References: <${long}>`, '', 'A line of text.',
+    ));
+    expect(message.subject).toBe(long.slice(0, 1000));
+    expect(message.from?.name).toBe('x'.repeat(300));
+    expect(message.inReplyTo).toBe(`<${long}`.slice(0, 1000));
+    expect(message.references[0]).toHaveLength(1000);
+  });
   it('keeps both halves of an alternative: the markup as sent and the text with its lines', async () => {
     const message = await parseReadable(eml(
       ...HEAD,

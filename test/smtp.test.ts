@@ -527,6 +527,19 @@ describe('replying', () => {
   });
   const self = ['me@example.com', 'me@work.example'];
 
+  it('starts the answer’s references where its parent’s do, when the parent has an In-Reply-To and no References', () => {
+    // A client that writes In-Reply-To alone (RFC 5322 §3.6.4). Without its parent first in the chain, the answer
+    // would be keyed as the first of a thread of its own, and shown in no conversation its parent is in.
+    const reply = replyEnvelope(original({ references: [], inReplyTo: '<first@example.org>' }), self, 'reply');
+    expect(reply.inReplyTo).toBe('<original@example.org>');
+    expect(reply.references).toEqual(['<first@example.org>', '<original@example.org>']);
+    // With References of its own, they stand as they are; with neither, the answer is the first of its chain.
+    expect(replyEnvelope(original({ inReplyTo: '<other@example.org>' }), self, 'reply').references)
+      .toEqual(['<first@example.org>', '<original@example.org>']);
+    expect(replyEnvelope(original({ references: [], inReplyTo: null }), self, 'reply').references)
+      .toEqual(['<original@example.org>']);
+  });
+
   it('answers the sender, under one Re:, quoting what they wrote', () => {
     const reply = replyEnvelope(original(), self, 'reply');
     expect(reply.to).toEqual(['mia@example.org']);

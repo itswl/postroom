@@ -378,6 +378,23 @@ export function buildTokenRecord(payload: unknown, previous?: TokenRecord, scope
   };
 }
 
+/** The access token that is good for a call made now: one about to run out is none. */
+function goodForNow(record: TokenRecord): string | undefined {
+  return record.accessToken && record.expiresAt - EXPIRY_SKEW_SECONDS > Date.now() / 1000
+    ? record.accessToken : undefined;
+}
+
+/**
+ * The refresh under way for a mailbox, whoever asked for it. One at a time:
+ * the poll, a listener, the page and a send all reach for a token the moment
+ * it runs out, and would each present the same refresh token. A provider that
+ * rotates them answers all but the first with `invalid_grant`, for a sign-in
+ * that was just fine, and the last to save could keep one already superseded.
+ * Within one process; two processes (the service and a command line) still
+ * read the store again before they ask, which narrows the same window.
+ */
+const refreshing = new Map<string, Promise<string>>();
+
 /** Return a usable access_token, refreshing and persisting it when expired. */
 export async function getAccessToken(
   username: string,
@@ -388,9 +405,25 @@ export async function getAccessToken(
   if (!record) {
     throw new AuthError(`${username} has no authorization record. Sign in to it under Settings → Mailboxes.`);
   }
-  if (record.accessToken && record.expiresAt - EXPIRY_SKEW_SECONDS > Date.now() / 1000) {
-    return record.accessToken;
+  const good = goodForNow(record);
+  if (good) return good;
+
+  let underWay = refreshing.get(username);
+  if (!underWay) {
+    const work = refreshAccessToken(username, auth, record, store);
+    underWay = work.finally(() => {
+      if (refreshing.get(username) === underWay) refreshing.delete(username);
+    });
+    refreshing.set(username, underWay);
   }
+  return underWay;
+}
+
+async function refreshAccessToken(username: string, auth: AuthKind, stale: TokenRecord, store: TokenStore): Promise<string> {
+  // Read again: a refresh that ended while this one was waiting for its turn has saved a token that is good already.
+  const record = (await store.get(username)) ?? stale;
+  const good = goodForNow(record);
+  if (good) return good;
 
   const provider = getOAuthProvider(auth);
   log.info(`Refreshing access_token: ${username} (${provider.name})`);

@@ -742,6 +742,8 @@ export interface ReplyOriginal {
   date: string | null;
   messageId: string | null;
   references: string[];
+  /** The message this one answers, when it says so without a References of its own (see replyEnvelope). */
+  inReplyTo?: string | null;
   text: string;
 }
 
@@ -849,7 +851,13 @@ export function replyEnvelope(
 
   const subject = oneLine(original.subject ?? '');
   const inReplyTo = messageIdOrNothing(original.messageId);
-  const references = referenceChain([...(original.references ?? []), ...(inReplyTo ? [inReplyTo] : [])]);
+  // A message that answers one but carries no References of its own (a client
+  // that writes In-Reply-To alone) passes that on (RFC 5322 §3.6.4): the
+  // answer's chain then starts where its parent's does, so it is stored in
+  // the conversation its parent answers, and not made the first of a thread
+  // of its own.
+  const chain = original.references?.length ? original.references : original.inReplyTo ? [original.inReplyTo] : [];
+  const references = referenceChain([...chain, ...(inReplyTo ? [inReplyTo] : [])]);
 
   const lines = clippedLines(original.text);
   const quoted = [attribution(original, lang), ...lines.map((line) => (line ? `> ${line}` : '>'))].join('\n');

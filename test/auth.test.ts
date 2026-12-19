@@ -69,6 +69,37 @@ describe('what a mailbox was authorized for', () => {
     expect(buildTokenRecord({ access_token: 'a2', expires_in: 3600 }, old)).not.toHaveProperty('scope');
   });
 
+  it('refreshes a mailbox once however many ask at the same time, as a provider that rotates refresh tokens needs', async () => {
+    process.env.OUTLOOK_CLIENT_ID = 'client';
+    const dir = await mkdtemp(join(tmpdir(), 'postroom-auth-'));
+    const path = join(dir, 'tokens.json');
+    // A refresh token good once, as Microsoft's are: the second to present it is refused.
+    let presented = 0;
+    vi.stubGlobal('fetch', async (_url: string, init: { body: URLSearchParams }) => {
+      presented += 1;
+      const first = init.body.get('refresh_token') === 'r';
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(JSON.stringify(first
+        ? { access_token: 'fresh', refresh_token: 'r2', expires_in: 3600 }
+        : { error: 'invalid_grant' }), { status: first ? 200 : 400 });
+    });
+    try {
+      const store = new TokenStore(path);
+      await store.save('me@outlook.com', { refreshToken: 'r', accessToken: 'stale', expiresAt: 1 });
+      const tokens = await Promise.all([
+        getAccessToken('me@outlook.com', 'outlook_oauth', store),
+        getAccessToken('me@outlook.com', 'outlook_oauth', store),
+        getAccessToken('me@outlook.com', 'outlook_oauth', store),
+      ]);
+      expect(tokens).toEqual(['fresh', 'fresh', 'fresh']);
+      expect(presented).toBe(1);
+      // And the next expiry starts from the token the one refresh was given.
+      expect((await store.get('me@outlook.com'))?.refreshToken).toBe('r2');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refreshes with the scopes that were consented to, not the ones a new authorization would ask', async () => {
     process.env.OUTLOOK_CLIENT_ID = 'client';
     const dir = await mkdtemp(join(tmpdir(), 'postroom-auth-'));

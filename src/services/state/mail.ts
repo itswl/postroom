@@ -31,7 +31,8 @@ export class MailStore {
 
   /** Whether the owner filed this message by hand (see fileByOwner). */
   filedByOwner(dedupKey: string): boolean {
-    return this.db.prepare('SELECT 1 FROM owner_filed WHERE dedup_key = ?').get(dedupKey) !== undefined;
+    // Cut as it was kept (fileByOwner): a key past the cut is the same message.
+    return this.db.prepare('SELECT 1 FROM owner_filed WHERE dedup_key = ?').get(dedupKey.slice(0, 1400)) !== undefined;
   }
 
   markSeen(dedupKey: string, account: string, subject: string): boolean {

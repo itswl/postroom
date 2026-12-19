@@ -1204,6 +1204,20 @@ export function fallbackMessageId(
   return `<generated-${createHash('sha256').update(raw).digest('hex').slice(0, 32)}@postroom>`;
 }
 
+/**
+ * The date a made-up id is made from (see fallbackMessageId): the message's
+ * own when it has one that reads as a date, else nothing. Never
+ * `normalizeDate`'s fallback to the moment of the call: an id made with it
+ * changes each time the message is read, so nothing stored under the first
+ * could be found, opened or moved again.
+ */
+export function idDate(value: Date | string | undefined): string {
+  if (value instanceof Date) return Number.isNaN(value.valueOf()) ? '' : value.toISOString();
+  if (typeof value !== 'string' || !value) return '';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.valueOf()) ? '' : parsed.toISOString();
+}
+
 export function normalizeDate(value: Date | string | undefined): string {
   if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString();
   if (typeof value === 'string') {

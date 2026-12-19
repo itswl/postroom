@@ -13,7 +13,7 @@ import type { FetchMessageObject, ImapFlow, ListResponse } from 'imapflow';
 import { connect, connectInteractive, imapErrorText, withSession } from './connection.js';
 import { resolveFolders, toFolder, type Folder } from './folders.js';
 import {
-  extractAttachmentManifest, extractBody, fallbackMessageId, findBodyParts, findTextBodyPart, htmlToText, normalizeDate,
+  extractAttachmentManifest, extractBody, fallbackMessageId, findBodyParts, findTextBodyPart, htmlToText, idDate, normalizeDate,
   type AttachmentInfo, type AttachmentManifest, type MailMessage, type MessageStructure,
 } from './message.js';
 import {
@@ -694,7 +694,7 @@ export function pollerIdOf(account: Account, envelope: FetchMessageObject['envel
   if (messageId) return messageId;
   if (!uid) return undefined;
   return fallbackMessageId(account.username, {
-    date: normalizeDate(envelope?.date), subject: envelope?.subject ?? '', from: firstAddress(envelope?.from).address, uid,
+    date: idDate(envelope?.date), subject: envelope?.subject ?? '', from: firstAddress(envelope?.from).address, uid,
   });
 }
 
@@ -719,7 +719,7 @@ async function toMailMessage(
   const messageId =
     envelope?.messageId?.trim() ||
     fallbackMessageId(account.username, {
-      date: normalizeDate(envelope?.date),
+      date: idDate(envelope?.date),
       subject: envelope?.subject ?? '',
       from: from.address,
       uid: raw.uid,

@@ -56,6 +56,20 @@ describe('storing the owner\'s sent mail', () => {
     expect(state.getSent(first.id)).toMatchObject({ messageId: '<out@qq.com>', text: 'Sounds good.', source: 'poll' });
   });
 
+  it('finds a letter again by a Message-ID longer than the column keeps, so that the batch it is in is not read forever', () => {
+    const state = new StateStore(':memory:');
+    const long = `<${'x'.repeat(1500)}@example.org>`;
+    // The row is kept under the first 1000 characters: it is found by the same cut, or a second read of the letter
+    // could neither insert it (the cut form is taken already) nor find it, and the Sent cursor would never move past it.
+    expect(state.recordSent(sent({ messageId: long }))).toMatchObject({ inserted: true });
+    expect(state.recordSent(sent({ messageId: long }))).toMatchObject({ inserted: false });
+    expect(state.sentCount()).toBe(1);
+    // And a message the owner filed by hand is found again by a key longer than that column keeps.
+    state.fileByOwner(`${ME}|${long}`, ME);
+    expect(state.filedByOwner(`${ME}|${long}`)).toBe(true);
+    expect(state.filedByOwner(`${ME}|<short@example.org>`)).toBe(false);
+  });
+
   it('takes the copy in Sent for the letter stored as it left, under the Message-ID the provider gave it', () => {
     // Outlook and QQ give a letter sent through them a Message-ID of their own: the copy in Sent carries it,
     // and so does every answer to it. The letter is stored once, under that id.

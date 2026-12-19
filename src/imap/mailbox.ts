@@ -23,7 +23,7 @@ import {
   exactFolder, firstAddress, folderRole, listFolders, LiveMailError, messageIdDigest, resolveActionDestination, selectedValidity,
   type FolderRole, type MessageHint,
 } from './client.js';
-import { extractAttachmentManifest, fallbackMessageId, normalizeDate } from './message.js';
+import { extractAttachmentManifest, fallbackMessageId, idDate } from './message.js';
 
 const log = getLogger('imap');
 
@@ -422,7 +422,7 @@ export function toLiveItem(raw: FetchMessageObject, account: Account, folder: st
     messageId,
     // As the poller would have stored it, so a stored copy is recognised by it.
     storedId: messageId || fallbackMessageId(account.username, {
-      date: normalizeDate(envelope?.date), subject: envelope?.subject ?? '', from: from.address, uid: raw.uid,
+      date: idDate(envelope?.date), subject: envelope?.subject ?? '', from: from.address, uid: raw.uid,
     }),
     subject: envelope?.subject?.trim() ?? '',
     from,

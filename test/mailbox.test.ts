@@ -218,7 +218,7 @@ const GMAIL: Account = { ...ME, name: 'work', provider: 'gmail_pw', username: 'm
 let clock = Date.parse('2026-11-01T08:00:00Z');
 function put(
   folder: string, subject: string,
-  options: { id?: string | null; from?: string; name?: string; body?: string; seen?: boolean; uid?: number; date?: Date } = {},
+  options: { id?: string | null; from?: string; name?: string; body?: string; seen?: boolean; uid?: number; date?: Date | null } = {},
 ): number {
   const list = fake.server.mail.get(folder) ?? [];
   const uid = options.uid ?? Math.max(0, ...list.map((m) => m.uid)) + 1;
@@ -226,7 +226,7 @@ function put(
   list.push({
     uid, subject, from: options.from ?? 'sender@example.com', ...(options.name ? { name: options.name } : {}),
     ...(options.id === null ? {} : { messageId: options.id ?? `<${folder.toLowerCase().replace(/\W/g, '')}-${uid}@x>` }),
-    body: options.body ?? '', flags: new Set(options.seen ? ['\\Seen'] : []), date: options.date ?? new Date(clock),
+    body: options.body ?? '', flags: new Set(options.seen ? ['\\Seen'] : []), date: options.date === null ? null : options.date ?? new Date(clock),
   });
   fake.server.mail.set(folder, list);
   return uid;
@@ -390,6 +390,16 @@ describe('a folder, a page at a time', () => {
     const [item] = (await browseFolder(ME, 'INBOX')).items;
     expect(item!.messageId).toBe('');
     expect(item!.storedId).toMatch(/^<generated-[0-9a-f]{32}@postroom>$/);
+  });
+
+  it('gives a message with neither a Message-ID nor a date the same id each time it is listed', async () => {
+    put('INBOX', 'no id, no date', { id: null, date: null });
+    const [first] = (await browseFolder(ME, 'INBOX')).items;
+    const [again] = (await browseFolder(ME, 'INBOX')).items;
+    // Not from the moment of the call, which would change at every listing: as the poller stores it, from nothing.
+    expect(first!.storedId).toMatch(/^<generated-[0-9a-f]{32}@postroom>$/);
+    expect(again!.storedId).toBe(first!.storedId);
+    expect(first!.storedId).toBe(fallbackMessageId(ME.username, { date: '', subject: 'no id, no date', from: 'sender@example.com', uid: first!.uid }));
   });
 });
 

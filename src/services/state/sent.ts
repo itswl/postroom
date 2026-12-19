@@ -34,8 +34,11 @@ export class SentStore {
     const names = JSON.stringify(record.attachmentNames.slice(0, 50).map((name) => name.slice(0, 300)));
     const fromPoll = record.source === 'poll';
     const known = record.uid !== undefined && record.uid > 0 && Boolean(record.uidValidity);
+    // Found by the id as it is stored, cut to the column's length like the row it finds: an id past the cut
+    // would otherwise be neither found here nor inserted (its cut form is taken already), and its batch read forever.
+    const storedId = record.messageId.slice(0, 1000);
     const find = (): Record<string, unknown> | undefined => this.db.prepare('SELECT id FROM sent_mail WHERE account = ? AND message_id = ?')
-      .get(record.account, record.messageId) as Record<string, unknown> | undefined;
+      .get(record.account, storedId) as Record<string, unknown> | undefined;
     let existing = find();
     // The copy in Sent of a letter stored as it left, under another Message-ID: Outlook and QQ give a letter
     // sent through them an id of their own, and that is the one its recipients see and answer. One row, under it.
@@ -45,7 +48,7 @@ export class SentStore {
         this.db.prepare(
           `UPDATE sent_mail SET message_id = ?, thread_key = ?, folder = ?, uid = ?, uid_validity = ? WHERE id = ?`,
         ).run(
-          record.messageId.slice(0, 1000), record.threadKey.slice(0, 1400), record.folder ?? null,
+          storedId, record.threadKey.slice(0, 1400), record.folder ?? null,
           known ? record.uid! : null, known ? record.uidValidity! : null, twin,
         );
         this.store.meta.bumpMailRevision();
@@ -60,7 +63,7 @@ export class SentStore {
           mail_date, body, attachment_count, attachment_names, folder, uid, uid_validity, source, checked_at, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
-        record.account, record.accountLabel ?? null, record.messageId.slice(0, 1000), record.threadKey.slice(0, 1400),
+        record.account, record.accountLabel ?? null, storedId, record.threadKey.slice(0, 1400),
         record.inReplyTo?.slice(0, 1000) ?? null, record.answers?.slice(0, 1000) ?? null, record.subject.slice(0, 1000),
         record.fromAddr.slice(0, 320), record.fromName?.slice(0, 300) ?? null, recipients,
         record.date ?? null, record.text.slice(0, SENT_TEXT_CHARS), record.attachmentCount, names,

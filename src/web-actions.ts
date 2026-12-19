@@ -1285,7 +1285,7 @@ export async function replyDraft(
   const envelope = replyEnvelope(
     {
       from: r.from, to: r.to, cc: r.cc, replyTo: r.replyTo, subject: r.subject || row.subject || '',
-      date: r.date ?? row.mailDate, messageId: r.messageId ?? row.messageId, references: r.references, text: r.text,
+      date: r.date ?? row.mailDate, messageId: r.messageId ?? row.messageId, references: r.references, inReplyTo: r.inReplyTo, text: r.text,
     },
     self,
     asked.mode === 'replyAll' ? 'replyAll' : 'reply',

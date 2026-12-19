@@ -7,6 +7,7 @@ import {
   extractVerificationCode,
   extractVerificationCodeCandidates,
   htmlToText,
+  idDate,
   isSensitiveVerificationMessage, recognise, structureOf } from '../src/imap/message.js';
 import { containsSignInLink, sensitiveKindOf, snippet as messageSnippet } from '../src/imap/message.js';
 import { makeMessage } from './helpers.js';
@@ -158,6 +159,19 @@ Content-Transfer-Encoding: base64`,
     expect(await extractBody(undefined)).toEqual({ body: '', hasAttachments: false });
     const junk = await extractBody(Buffer.from([0xff, 0xfe, 0x00, 0x01]));
     expect(junk.body).toBe('');
+  });
+});
+
+describe('the date a made-up id is made from', () => {
+  it('is the message’s own when it reads as a date, and nothing when it does not: never the moment of the call', () => {
+    expect(idDate(new Date('2026-11-12T02:00:00Z'))).toBe('2026-11-12T02:00:00.000Z');
+    expect(idDate('Thu, 12 Nov 2026 02:00:00 +0000')).toBe('2026-11-12T02:00:00.000Z');
+    // normalizeDate would answer each of these with now, and so give one message a new id at every reading.
+    expect(idDate(undefined)).toBe('');
+    expect(idDate(null as unknown as undefined)).toBe('');
+    expect(idDate('')).toBe('');
+    expect(idDate('not a date')).toBe('');
+    expect(idDate(new Date('not a date'))).toBe('');
   });
 });
 

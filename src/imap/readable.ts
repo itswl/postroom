@@ -95,6 +95,14 @@ const INLINE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'ima
 const MAX_ADDRESSES = 50;
 const MAX_REFERENCES = 50;
 const MAX_URL_CHARS = 2048;
+/**
+ * A header's value as a reader is shown it. A line is at most 998 characters
+ * (RFC 5322 §2.1.1), and the store keeps a subject or a Message-ID to 1000
+ * and a name to 300 (services/state/sent.ts). A sender may fold more into
+ * either; the answer then carries the first of it, not megabytes of it.
+ */
+const MAX_HEADER_CHARS = 1000;
+const MAX_NAME_CHARS = 300;
 
 function emptyAuth(): ReadableAuth {
   return { result: 'none', dkim: null, spf: null, dmarc: null, signedBy: null };
@@ -126,7 +134,7 @@ function addressList(input: AddressObject | AddressObject[] | undefined): { list
     const address = (entry.address ?? '').trim().toLowerCase();
     if (!address) return;
     if (out.length >= MAX_ADDRESSES) { cut = true; return; }
-    out.push({ name: (entry.name ?? '').trim(), address });
+    out.push({ name: (entry.name ?? '').trim().slice(0, MAX_NAME_CHARS), address });
   };
   for (const object of Array.isArray(input) ? input : input ? [input] : []) {
     for (const entry of object.value ?? []) visit(entry);
@@ -524,13 +532,13 @@ export async function parseReadable(source: Buffer, options: { authserv?: Authse
     if (to.cut) readable.toTruncated = true;
     if (cc.cut) readable.ccTruncated = true;
     readable.replyTo = addresses(parsed.replyTo);
-    readable.subject = (parsed.subject ?? '').trim();
+    readable.subject = (parsed.subject ?? '').trim().slice(0, MAX_HEADER_CHARS);
     readable.date = isoDate(parsed.date);
-    readable.messageId = parsed.messageId?.trim() || null;
-    readable.inReplyTo = parsed.inReplyTo?.trim() || null;
+    readable.messageId = parsed.messageId?.trim().slice(0, MAX_HEADER_CHARS) || null;
+    readable.inReplyTo = parsed.inReplyTo?.trim().slice(0, MAX_HEADER_CHARS) || null;
     const references = parsed.references;
     readable.references = (Array.isArray(references) ? references : references ? [references] : [])
-      .map((reference) => String(reference).trim()).filter(Boolean).slice(0, MAX_REFERENCES);
+      .map((reference) => String(reference).trim().slice(0, MAX_HEADER_CHARS)).filter(Boolean).slice(0, MAX_REFERENCES);
 
     const lines = parsed.headerLines ?? [];
     const authHeaders = lines.filter((header) => header.key === 'authentication-results').map((header) => header.line);
