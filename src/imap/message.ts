@@ -316,12 +316,38 @@ export const UNASKED_LINK_REASON = '登录链接邮件内容已在本地隐藏�
 export type SensitiveKind = 'code' | 'link' | 'secret';
 
 /** Strong credential shapes. A mail that merely says "API key" is not one. */
-export const PRIVATE_KEY_SOURCE = String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`;
+/** The markers of a PEM private key block. */
+const PRIVATE_KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
+const PRIVATE_KEY_END = /-----END [A-Z ]*PRIVATE KEY-----/g;
+
+/**
+ * The private key blocks in a text: from each BEGIN marker to the first END
+ * marker after it, in order and not overlapping, as the one pattern that
+ * matched BEGIN to END found them. Walked as two lists rather than by that
+ * pattern, which rescanned the rest of a long mail from every BEGIN that had
+ * no END after it, and which one mail may hold tens of thousands of.
+ */
+export function privateKeyRanges(text: string): Array<[number, number]> {
+  const ends = [...text.matchAll(PRIVATE_KEY_END)];
+  const ranges: Array<[number, number]> = [];
+  let next = 0;
+  let pos = 0;
+  for (const begin of text.matchAll(PRIVATE_KEY_BEGIN)) {
+    const from = begin.index!;
+    if (from < pos) continue;
+    while (next < ends.length && ends[next]!.index! < from + begin[0].length) next += 1;
+    if (next >= ends.length) break;
+    const end = ends[next]!;
+    pos = end.index! + end[0].length;
+    ranges.push([from, pos]);
+    next += 1;
+  }
+  return ranges;
+}
 export const JWT_SOURCE = String.raw`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b`;
 export const KEY_PREFIX_SOURCE = String.raw`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,})\b`;
 /** A bare JWT is common in analytics and unsubscribe URLs; these words make it deliberate. */
 const JWT_CONTEXT = /(?:token|bearer|key|secret|credential|password|jwt|令牌|密钥|凭据|密钥)/i;
-const PRIVATE_KEY = new RegExp(PRIVATE_KEY_SOURCE);
 const KEY_PREFIX = new RegExp(KEY_PREFIX_SOURCE);
 const JWT = new RegExp(JWT_SOURCE, 'g');
 
@@ -343,7 +369,7 @@ export function credentialEvidence(subject: string, body: string): Evidence[] {
   // The shapes are case-sensitive (AKIA…, eyJ…), so they are read in the text as written; only the words beside a JWT are read in the matching text.
   const text = withoutLinks(`${subject}\n${body}`);
   const evidence: Evidence[] = [];
-  if (PRIVATE_KEY.test(text)) evidence.push({ rule: 'privateKey' });
+  if (privateKeyRanges(text).length) evidence.push({ rule: 'privateKey' });
   const prefix = KEY_PREFIX.exec(text);
   if (prefix) evidence.push({ rule: 'keyPrefix', detail: `${prefix[0].slice(0, 4)}…` });
   for (const match of text.matchAll(JWT)) {
@@ -799,10 +825,33 @@ const ANNOUNCED_CODE_PATTERNS = [
  * segment cannot outrank the real code.
  */
 function withoutLinks(text: string): string {
-  return text
-    .replace(/\[https?:\/\/[^\]]*\]/gi, ' ')
+  return stripBracketedLinks(text)
     .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ')
     .replace(/<[^<>\s]+@[^<>\s]+>/g, ' ');
+}
+
+/**
+ * `/[https?:\/\/[^\]]*\]/gi` replaced by a space, in one pass: a plain-text
+ * link in angle brackets, as mail writes them. The pattern rescanned the rest
+ * of the text from every `[http` that had no `]` after it, and the code
+ * scanner runs it over the whole of every mail.
+ */
+function stripBracketedLinks(text: string): string {
+  const lower = text.toLowerCase();
+  let out = '';
+  let copied = 0;
+  let at = 0;
+  for (let open = lower.indexOf('[http', at); open >= 0; open = lower.indexOf('[http', at)) {
+    const scheme = lower.startsWith('[https://', open) ? 8 : lower.startsWith('[http://', open) ? 7 : 0;
+    if (!scheme) { at = open + 1; continue; }
+    const close = text.indexOf(']', open + scheme);
+    // No `]` after this one: none after a later `[` either, so no later link is bracketed.
+    if (close < 0) break;
+    out += text.slice(copied, open) + ' ';
+    copied = close + 1;
+    at = copied;
+  }
+  return out + text.slice(copied);
 }
 
 /** What makes a message a code mail: a word of the lexicon, a subject that shows the code and says it is one, or a delivery phrase that announces it. Empty for ordinary mail. */
@@ -883,13 +932,22 @@ function labelBonus(lower: string, start: number, end: number, floor: number): {
   return { score: best, evidence };
 }
 
+/** What may stand around a code on its line: anything that is not a letter, digit or the like. */
+const AROUND_A_CODE = /[\s:：=,，.。\-–—|()（）[\]「」<>"']/;
+
 /** True when the code sits on a line of its own (only punctuation around it). */
-function isStandalone(text: string, start: number, end: number, raw: string): boolean {
-  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-  const nextBreak = text.indexOf('\n', end);
-  const lineEnd = nextBreak === -1 ? text.length : nextBreak;
-  const rest = text.slice(lineStart, lineEnd).replace(raw, '');
-  return rest.replace(/[\s:：=,，.。\-–—|()（）[\]「」<>"']/g, '').length === 0;
+function isStandalone(text: string, start: number, end: number): boolean {
+  // Read outwards to the ends of the line rather than cutting the line out and replacing the code in it: a line
+  // as long as a mail, cut out once for each candidate in it, is what made a mail of many numbers take minutes.
+  // The line is the code alone or surrounded by punctuation, which is what replacing its first occurrence of the
+  // code and finding only punctuation left said, the code being the first of its value on the line.
+  for (let at = start - 1; at >= 0 && text[at] !== '\n'; at -= 1) {
+    if (!AROUND_A_CODE.test(text[at]!)) return false;
+  }
+  for (let at = end; at < text.length && text[at] !== '\n'; at += 1) {
+    if (!AROUND_A_CODE.test(text[at]!)) return false;
+  }
+  return true;
 }
 
 export interface CodeCandidate {
@@ -909,13 +967,11 @@ const REPEATED: Evidence = { rule: 'repeated', points: 20 };
 /** Digit groups of seven-plus digits in all ("(888) 823-4502", "+1 650 252 0000"): a phone number, whatever role a group could play alone. */
 const PHONE_LIKE = /(?:\+\d{1,3}[\s.-]?)?\(?\d{2,4}\)?(?:[\s.-]+\d{2,4}){1,3}/g;
 
-function inPhoneSequence(subjectText: string, start: number, end: number): boolean {
-  for (const match of subjectText.matchAll(PHONE_LIKE)) {
-    const spanStart = match.index!;
-    const spanEnd = spanStart + match[0].length;
-    if (start >= spanStart && end <= spanEnd && match[0].replace(/\D/g, '').length >= 7) return true;
-  }
-  return false;
+/** The spans of phone-like digit groups in a text: seven digits or more in all. Found once, not per candidate. */
+function phoneSpans(text: string): Array<[number, number]> {
+  return [...text.matchAll(PHONE_LIKE)]
+    .filter((match) => match[0].replace(/\D/g, '').length >= 7)
+    .map((match) => [match.index!, match.index! + match[0].length] as const);
 }
 
 function scoreCandidate(
@@ -925,7 +981,7 @@ function scoreCandidate(
   start: number,
   end: number,
   value: string,
-  raw: string,
+  phones: ReadonlyArray<[number, number]>,
   bonus = 0,
 ): { score: number; evidence: Evidence[] } {
   let score = 0;
@@ -940,14 +996,14 @@ function scoreCandidate(
   // last group exactly where a code in the subject would sit. Digit groups
   // totalling seven or more are a number being called, not a code being
   // announced: no inSubject points for a group inside one.
-  if (inSubject && !inPhoneSequence(text.slice(0, subjectLength), start, end)) note('inSubject', 90);
+  if (inSubject && !phones.some(([from, to]) => start >= from && end <= to)) note('inSubject', 90);
   const label = labelBonus(lower, start, end, inSubject ? 0 : subjectLength + 1);
   score += label.score;
   evidence.push(...label.evidence);
   // The announcement can sit a sentence away from the code it introduces.
   const announced = ANNOUNCEMENT.exec(lower.slice(Math.max(0, start - 160), start));
   if (announced) note('announcement', 55, announced[0].trim());
-  if (isStandalone(text, start, end, raw)) note('standalone', 40);
+  if (isStandalone(text, start, end)) note('standalone', 40);
   const context = text.slice(Math.max(0, start - 100), Math.min(text.length, end + 100));
   if (EXPIRY.test(context)) note('expiry', 20);
   if (DATE_UNIT.test(text.slice(end))) note('discount', -90, 'date');
@@ -975,6 +1031,7 @@ export function extractVerificationCodeCandidates(subject: string, body: string,
   const subjectText = forMatching(withoutLinks(subject));
   const text = `${subjectText}\n${forMatching(withoutLinks(body))}`;
   const lower = text; // forMatching made it lower case
+  const phones = phoneSpans(text.slice(0, subjectText.length));
 
   const scored = new Map<string, { score: number; count: number; evidence: Evidence[] }>();
   const record = (value: string, found: { score: number; evidence: Evidence[] }): void => {
@@ -996,7 +1053,7 @@ export function extractVerificationCodeCandidates(subject: string, body: string,
     if (!/\d/.test(value)) continue;
     const start = match.index!;
     const end = start + value.length;
-    record(value, scoreCandidate(text, lower, subjectText.length, start, end, value, value));
+    record(value, scoreCandidate(text, lower, subjectText.length, start, end, value, phones));
   }
 
   // "613 254" and "4210-9987": two equal groups are never a phone or an amount.
@@ -1005,12 +1062,11 @@ export function extractVerificationCodeCandidates(subject: string, body: string,
     /(?<![\w/+:(])(\d{4})[ -](\d{4})(?![\w/:-])/g,
   ]) {
     for (const match of text.matchAll(pattern)) {
-      const raw = match[0];
       const value = `${match[1]}${match[2]}`;
       const start = match.index!;
-      const end = start + raw.length;
+      const end = start + match[0].length;
       record(value, scoreCandidate(
-        text, lower, subjectText.length, start, end, value, raw, SPLIT_CODE_BONUS,
+        text, lower, subjectText.length, start, end, value, phones, SPLIT_CODE_BONUS,
       ));
     }
   }
@@ -1045,17 +1101,111 @@ export function isSensitiveVerificationMessage(message: Pick<MailMessage, 'subje
   return sensitiveKindOf(message.subject, message.body) !== undefined;
 }
 
-const HTML_TAG = /<[^>]+>/g;
-const STYLE_BLOCK = /<(script|style)[^>]*>[\s\S]*?<\/\1>/gi;
+// ---- Reading markup in one pass ----
+//
+// The readers below did the same work as the patterns noted beside each, and are written without them because
+// each pattern rescanned the rest of the markup from every opening it could not close: a `<div` ten thousand
+// times with no `>` after any of them, or a `<script>` left open, took seconds to minutes at the size a mail
+// may be, on the one thread the poller, the page's live line and every other mailbox share. Each reads its
+// pattern's matches leftmost first, not overlapping, by the same rules.
+
+/** A character a word boundary (as `\b` in a pattern) stands against: ASCII letters, digits and the underscore. */
+const WORD_CHAR = /[A-Za-z0-9_]/;
 
 /**
- * Block-level boundaries become line breaks before the tags are stripped.
+ * A tag by its opening: the names in the list, one of them, with a word
+ * boundary after it; then the rest of the tag up to its `>`. The index of the
+ * `>` and the name are returned, or undefined when no name starts at `at`.
+ */
+function tagAt(html: string, lower: string, at: number, names: readonly string[]): { name: string; gt: number } | undefined {
+  const name = names.find((candidate) => lower.startsWith(candidate, at) && !WORD_CHAR.test(html[at + candidate.length] ?? ''));
+  if (!name) return undefined;
+  const gt = html.indexOf('>', at);
+  return gt < 0 ? undefined : { name, gt };
+}
+
+/** `/<[^>]+>/g` replaced by a space: from a `<` to the first `>` after it, and something between the two. */
+function stripTags(html: string): string {
+  let out = '';
+  let copied = 0;
+  let at = 0;
+  for (let lt = html.indexOf('<', at); lt >= 0; lt = html.indexOf('<', at)) {
+    const gt = html.indexOf('>', lt + 1);
+    // No `>` after this `<`: none after a later one either, so nothing from here on is a tag.
+    if (gt < 0) break;
+    if (gt === lt + 1) { at = lt + 1; continue; } // `<>`: nothing between, so not a tag
+    out += html.slice(copied, lt) + ' ';
+    copied = gt + 1;
+    at = copied;
+  }
+  return out + html.slice(copied);
+}
+
+const BLOCK_TAGS = [
+  'div', 'p', 'br', 'tr', 'li', 'ul', 'ol', 'table', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'hr', 'pre', 'section', 'article', 'header', 'footer',
+] as const;
+
+/**
+ * Block-level boundaries become line breaks before the tags are stripped:
+ * `HTML_BLOCK` (`/<\/?(?:div|p|…)\b[^>]*>/gi`), replaced by a line break.
  *
  * Quoted history is recognised by whole lines ("On ... wrote:", `>`, an Outlook
  * header block), and in HTML mail those sit in their own `<div>` or `<p>`. Without
  * this the entire message arrives as one line and none of them can be found.
  */
-const HTML_BLOCK = /<\/?(?:div|p|br|tr|li|ul|ol|table|blockquote|h[1-6]|hr|pre|section|article|header|footer)\b[^>]*>/gi;
+function blockBreaks(html: string): string {
+  const lower = html.toLowerCase();
+  let out = '';
+  let copied = 0;
+  let at = 0;
+  for (let lt = lower.indexOf('<', at); lt >= 0; lt = lower.indexOf('<', at)) {
+    const start = lower[lt + 1] === '/' ? lt + 2 : lt + 1;
+    const tag = tagAt(html, lower, start, BLOCK_TAGS);
+    if (!tag) { at = lt + 1; continue; }
+    out += html.slice(copied, lt) + '\n';
+    copied = tag.gt + 1;
+    at = copied;
+  }
+  return out + html.slice(copied);
+}
+
+const SCRIPT_TAGS = ['script', 'style'] as const;
+
+/**
+ * `/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi` replaced by a space: an opening
+ * tag up to the first `>` after it, and the first closing tag of the same name
+ * after that. Closing tags are listed once and walked in order.
+ */
+function stripScriptAndStyle(html: string): string {
+  const lower = html.toLowerCase();
+  const closes: Record<string, number[]> = { script: [], style: [] };
+  for (const name of SCRIPT_TAGS) {
+    const tag = `</${name}>`;
+    for (let at = lower.indexOf(tag); at >= 0; at = lower.indexOf(tag, at + 1)) closes[name]!.push(at);
+  }
+  const next: Record<string, number> = { script: 0, style: 0 };
+  let out = '';
+  let copied = 0;
+  let at = 0;
+  for (let lt = lower.indexOf('<', at); lt >= 0; lt = lower.indexOf('<', at)) {
+    const name = SCRIPT_TAGS.find((candidate) => lower.startsWith(candidate, lt + 1));
+    if (!name) { at = lt + 1; continue; }
+    const gt = html.indexOf('>', lt + 1);
+    if (gt < 0) break; // no `>` after it: no opening tag closes from here on either
+    const list = closes[name]!;
+    let n = next[name]!;
+    while (n < list.length && list[n]! < gt + 1) n += 1;
+    next[name] = n;
+    if (n >= list.length) { at = lt + 1; continue; } // left open: the pattern moves on from it as well
+    const end = list[n]! + name.length + 3;
+    out += html.slice(copied, lt) + ' ';
+    copied = end;
+    at = end;
+    next[name] = n + 1;
+  }
+  return out + html.slice(copied);
+}
 
 /**
  * Decode HTML entities.
@@ -1096,10 +1246,84 @@ export interface MessageStructure {
   primaryButton?: string;
 }
 
-const ANCHOR_SPAN = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
-const ANCHOR_ELEMENT = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+/** An element as the structures reader takes it: its opening tag's name and attributes, and its content. */
+interface ElementSpan {
+  at: number;
+  name: string;
+  attrs: string;
+  content: string;
+  end: number;
+}
+
+/**
+ * The elements named `names`, in order and not overlapping, each from its
+ * opening tag (`<name`, a word boundary after the name, then up to the first
+ * `>`) to the first closing tag `</name>` after it: the anchors of
+ * `/<a\b[^>]*>[\s\S]*?<\/a>/gi` and `/<a\b([^>]*)>([\s\S]*?)<\/a>/gi`.
+ * Closing tags are listed once and walked in order.
+ */
+function elementsOf(html: string, names: readonly string[]): ElementSpan[] {
+  const lower = html.toLowerCase();
+  const closes = new Map<string, number[]>(names.map((name) => [name, []]));
+  for (const name of names) {
+    const tag = `</${name}>`;
+    const list = closes.get(name)!;
+    for (let at = lower.indexOf(tag); at >= 0; at = lower.indexOf(tag, at + 1)) list.push(at);
+  }
+  const next = new Map<string, number>(names.map((name) => [name, 0]));
+  const found: ElementSpan[] = [];
+  let at = 0;
+  for (let lt = lower.indexOf('<', at); lt >= 0; lt = lower.indexOf('<', at)) {
+    const tag = tagAt(html, lower, lt + 1, names);
+    if (!tag) { at = lt + 1; continue; }
+    const list = closes.get(tag.name)!;
+    let n = next.get(tag.name)!;
+    while (n < list.length && list[n]! < tag.gt + 1) n += 1;
+    next.set(tag.name, n);
+    if (n >= list.length) { at = lt + 1; continue; } // left open: the pattern moves on from it as well
+    const close = list[n]!;
+    const end = close + tag.name.length + 3;
+    found.push({
+      at: lt, name: html.slice(lt + 1, lt + 1 + tag.name.length), attrs: html.slice(lt + 1 + tag.name.length, tag.gt),
+      content: html.slice(tag.gt + 1, close), end,
+    });
+    at = end;
+    next.set(tag.name, n + 1);
+  }
+  return found;
+}
+
 /** An element whose whole content is text: a leaf. */
-const LEAF_ELEMENT = /<(td|th|div|span|p|b|strong|em|h[1-6]|font|code|pre|label)\b([^>]*)>([^<]+)<\/\1>/gi;
+const LEAF_TAGS = ['td', 'th', 'div', 'span', 'p', 'b', 'strong', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'font', 'code', 'pre', 'label'] as const;
+
+/**
+ * The leaves of `/<(td|th|…)\b([^>]*)>([^<]+)<\/\1>/gi`: an opening tag, at
+ * least one character with no `<` in it, and straight after that content the
+ * closing tag of the same name.
+ */
+function leafElementsOf(html: string): ElementSpan[] {
+  const lower = html.toLowerCase();
+  const found: ElementSpan[] = [];
+  let at = 0;
+  for (let lt = lower.indexOf('<', at); lt >= 0; lt = lower.indexOf('<', at)) {
+    const tag = tagAt(html, lower, lt + 1, LEAF_TAGS);
+    if (!tag) { at = lt + 1; continue; }
+    const close = html.indexOf('<', tag.gt + 1);
+    // No `<` after it: no closing tag from here on either.
+    if (close < 0) break;
+    if (close > tag.gt + 1 && lower.startsWith(`</${tag.name}>`, close)) {
+      const end = close + tag.name.length + 3;
+      found.push({
+        at: lt, name: html.slice(lt + 1, lt + 1 + tag.name.length), attrs: html.slice(lt + 1 + tag.name.length, tag.gt),
+        content: html.slice(tag.gt + 1, close), end,
+      });
+      at = end;
+      continue;
+    }
+    at = lt + 1;
+  }
+  return found;
+}
 
 /** The value of an attribute among a tag's, whatever its quotes; undefined when it is not there. */
 function attrValue(attrs: string, name: string): string | undefined {
@@ -1155,19 +1379,22 @@ function buttonLike(attrs: string): boolean {
  */
 export function structureOf(html: string): MessageStructure {
   if (!html || !/<[a-z]/i.test(html)) return {};
-  const anchors = [...html.matchAll(ANCHOR_SPAN)].map((match) => [match.index!, match.index! + match[0].length] as const);
-  const inAnchor = (at: number): boolean => anchors.some(([from, to]) => at >= from && at < to);
+  const anchors = elementsOf(html, ['a']);
+  const leaves = leafElementsOf(html);
   const codes = new Set<string>();
-  for (const match of html.matchAll(LEAF_ELEMENT)) {
-    if (inAnchor(match.index!)) continue; // a code is copied, not followed
-    const code = codeShaped(decodeEntities(match[3]!));
-    if (code && emphasized(match[1]!, attrValue(match[2]!, 'style'), attrValue(match[2]!, 'class'))) codes.add(code);
+  let nextAnchor = 0;
+  for (const leaf of leaves) {
+    // In an anchor: a code is copied, not followed.
+    while (nextAnchor < anchors.length && anchors[nextAnchor]!.end <= leaf.at) nextAnchor += 1;
+    if (nextAnchor < anchors.length && leaf.at >= anchors[nextAnchor]!.at) continue;
+    const code = codeShaped(decodeEntities(leaf.content));
+    if (code && emphasized(leaf.name, attrValue(leaf.attrs, 'style'), attrValue(leaf.attrs, 'class'))) codes.add(code);
   }
   const buttons = new Set<string>();
-  for (const match of html.matchAll(ANCHOR_ELEMENT)) {
-    const href = attrValue(match[1]!, 'href');
+  for (const anchor of anchors) {
+    const href = attrValue(anchor.attrs, 'href');
     if (!href || !/^https?:\/\//i.test(href) || NOT_A_SIGN_IN_URL.test(href)) continue;
-    if (buttonLike(match[1]!)) buttons.add(href);
+    if (buttonLike(anchor.attrs)) buttons.add(href);
   }
   return {
     ...(codes.size === 1 ? { emphasizedCode: [...codes][0] } : {}),
@@ -1176,7 +1403,7 @@ export function structureOf(html: string): MessageStructure {
 }
 
 export function htmlToText(html: string): string {
-  const withBreaks = html.replace(STYLE_BLOCK, ' ').replace(HTML_BLOCK, '\n').replace(HTML_TAG, ' ');
+  const withBreaks = stripTags(blockBreaks(stripScriptAndStyle(html)));
   return normalizeWhitespace(decodeEntities(withBreaks));
 }
 

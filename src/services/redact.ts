@@ -12,7 +12,7 @@
  * what a single process needs: no NER model, no mapping store, no dependencies.
  */
 
-import { JWT_SOURCE, KEY_PREFIX_SOURCE, PRIVATE_KEY_SOURCE } from '../imap/message.js';
+import { JWT_SOURCE, KEY_PREFIX_SOURCE, privateKeyRanges } from '../imap/message.js';
 
 interface Recognizer {
   pattern: RegExp;
@@ -83,7 +83,6 @@ const CN_LANDLINE = /(?<!\d)0\d{2,3}[- ]\d{7,8}(?!\d)/;
 const CN_PLATE = /[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳]/g;
 const JWT = new RegExp(JWT_SOURCE, 'g');
 const KEY_PREFIX = new RegExp(KEY_PREFIX_SOURCE, 'g');
-const PRIVATE_KEY = new RegExp(PRIVATE_KEY_SOURCE, 'g');
 const US_SSN = /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/;
 
 /**
@@ -92,7 +91,6 @@ const US_SSN = /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/;
  * a phone number, which is what the old replace chain did.
  */
 const RECOGNIZERS: Recognizer[] = [
-  { pattern: PRIVATE_KEY, type: 'KEY' },
   { pattern: JWT, type: 'KEY' },
   { pattern: KEY_PREFIX, type: 'KEY' },
   { pattern: /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, type: 'EMAIL' },
@@ -127,6 +125,9 @@ const RECOGNIZERS: Recognizer[] = [
  */
 export function countIdentifiers(text: string): Record<string, number> {
   const counts: Record<string, number> = {};
+  // A private key block is found by its two markers together, not by a pattern (see privateKeyRanges).
+  const keys = privateKeyRanges(text).length;
+  if (keys) counts['KEY'] = keys;
   for (const { pattern, type, valid } of RECOGNIZERS) {
     const global = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
     for (const match of text.matchAll(global)) {
@@ -144,9 +145,22 @@ export function countIdentifiers(text: string): Record<string, number> {
  * checksum holds, so waybill, order, and invoice numbers usually survive.
  */
 export function redactForLlm(value: string): string {
-  let text = value;
+  // Private key blocks first, as the list of recognisers had them first.
+  const keys = privateKeyRanges(value);
+  let text = keys.length ? replaceRanges(value, keys, '[KEY]') : value;
   for (const { pattern, type, valid } of RECOGNIZERS) {
     text = text.replace(pattern, (match) => (valid && !valid(match) ? match : `[${type}]`));
   }
   return text;
+}
+
+/** The text with each of the ranges, in order and not overlapping, replaced by `with`. */
+function replaceRanges(text: string, ranges: ReadonlyArray<[number, number]>, replacement: string): string {
+  let out = '';
+  let copied = 0;
+  for (const [from, to] of ranges) {
+    out += text.slice(copied, from) + replacement;
+    copied = to;
+  }
+  return out + text.slice(copied);
 }
