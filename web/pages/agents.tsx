@@ -316,11 +316,11 @@ function AgentPage(props: { name: string; listing: Listing; reload: () => void; 
               <p class="t-meta" style="margin-bottom:12px">{t('agents.wakeHelp')}</p>
               <label class="field">
                 <span class="field-label">{t('agents.wakeUrl')}</span>
-                <input class="input" type="url" inputMode="url" value={wakeUrl} placeholder="https://agent.example/hooks/postroom" onInput={(event) => setWakeUrl((event.target as HTMLInputElement).value)} />
+                <input class="input" type="url" inputMode="url" value={wakeUrl} maxLength={2000} placeholder="https://agent.example/hooks/postroom" onInput={(event) => setWakeUrl((event.target as HTMLInputElement).value)} />
               </label>
               <label class="field">
                 <span class="field-label">{t('agents.wakeToken')}</span>
-                <input class="input" type="password" autocomplete="off" value={wakeToken} placeholder={agent.wakeTokenSet ? t('agents.wakeTokenSet') : ''} onInput={(event) => setWakeToken((event.target as HTMLInputElement).value)} />
+                <input class="input" type="password" autocomplete="off" value={wakeToken} maxLength={500} placeholder={agent.wakeTokenSet ? t('agents.wakeTokenSet') : ''} onInput={(event) => setWakeToken((event.target as HTMLInputElement).value)} />
               </label>
               <div class="row" style="margin-top:14px;flex-wrap:wrap">
                 <Do

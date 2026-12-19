@@ -197,6 +197,17 @@ describe('maintenance', () => {
     expect(s.isSeen('done')).toBe(true);
   });
 
+  it('gives up a notification after the outbox retry cap instead of retrying for ever', () => {
+    const s = store();
+    s.enqueueNotification('me@qq.com|<cap@x>', { account: 'me@qq.com' } as never, { importance: 'warning' } as never);
+    for (let n = 1; n < 20; n += 1) {
+      expect(s.markNotificationFailed('me@qq.com|<cap@x>', 'down')).toBe(n);
+      expect(s.pendingNotifications()).toHaveLength(1);
+    }
+    expect(s.markNotificationFailed('me@qq.com|<cap@x>', 'down')).toBe(20);
+    expect(s.pendingNotifications()).toEqual([]);
+  });
+
   it('prune deletes only old records', () => {
     const s = store();
     s.markSeen('old', 'me@qq.com', '旧');

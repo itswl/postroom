@@ -67,15 +67,15 @@ export function defineReading(b: Builder): void {
         `category matches exactly, normally one of ${CATEGORIES.join(', ')}, or a rule label such as ` +
         'Forwarded copy; use search_mail instead for a substring match.',
       inputSchema: {
-        hours: z.number().int().positive().default(24),
+        hours: z.number().int().positive().max(24 * 90).default(24),
         importance: IMPORTANCE.optional(),
         category: z.string().min(1).max(60).optional(),
         spamOnly: z.boolean().default(false),
         pushedOnly: z.boolean().default(false),
         codesOnly: z.boolean().default(false),
-        account: z.string().optional(),
+        account: z.string().max(320).optional(),
         limit: z.number().int().positive().max(200).default(30),
-        cursor: z.string().optional(),
+        cursor: z.string().max(4000).optional(),
       },
     },
     async (args) => {
@@ -111,13 +111,13 @@ export function defineReading(b: Builder): void {
         'importance, category, spamOnly, pushedOnly and codesOnly (as list_mail takes them) are applied to the ' +
         'messages first: a thread is listed for those of its messages that match, and messages holds only those.',
       inputSchema: {
-        hours: z.number().int().positive().default(24),
+        hours: z.number().int().positive().max(24 * 90).default(24),
         importance: IMPORTANCE.optional(),
         category: z.string().min(1).max(60).optional(),
         spamOnly: z.boolean().default(false),
         pushedOnly: z.boolean().default(false),
         codesOnly: z.boolean().default(false),
-        account: z.string().optional(),
+        account: z.string().max(320).optional(),
         query: z.string().min(1).max(500).optional(),
         limit: z.number().int().positive().max(100).default(30),
       },
@@ -147,11 +147,11 @@ export function defineReading(b: Builder): void {
         'Use it to answer whether a sender wrote or which messages concern a renewal. account (an address from ' +
         'list_accounts) keeps one mailbox\'s mail. A full page returns nextCursor; pass it back as cursor to continue.',
       inputSchema: {
-        query: z.string().min(1),
-        hours: z.number().int().positive().optional(),
-        account: z.string().optional(),
+        query: z.string().min(1).max(500),
+        hours: z.number().int().positive().max(24 * 90).optional(),
+        account: z.string().max(320).optional(),
         limit: z.number().int().positive().max(200).default(30),
-        cursor: z.string().optional(),
+        cursor: z.string().max(4000).optional(),
       },
     },
     async (args) => {

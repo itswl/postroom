@@ -7,7 +7,7 @@
 import { getLogger } from '../../logger.js';
 const log = getLogger('state');
 
-import { now, notificationRetryDelayMs, HELD_FOR_SNOOZE, HELD_FOR_LATER } from './shared.js';
+import { now, notificationRetryDelayMs, MAX_OUTBOX_ATTEMPTS, HELD_FOR_SNOOZE, HELD_FOR_LATER } from './shared.js';
 import type { DatabaseSync } from './shared.js';
 import type { DeadLetterRow, NotificationOutboxRow } from './types.js';
 import type { MailMessage } from '../../imap/message.js';
@@ -202,17 +202,24 @@ export class OutboxStore {
     this.db.prepare('DELETE FROM notification_outbox WHERE notification_key = ?').run(notificationKey);
   }
 
-  markNotificationFailed(notificationKey: string, error: unknown): void {
+  markNotificationFailed(notificationKey: string, error: unknown): number {
     const row = this.db.prepare(
       'SELECT attempts FROM notification_outbox WHERE notification_key = ?',
     ).get(notificationKey) as Record<string, unknown> | undefined;
-    if (!row) return;
+    if (!row) return 0;
     const attempts = Number(row['attempts'] ?? 0) + 1;
+    if (attempts >= MAX_OUTBOX_ATTEMPTS) {
+      // Retrying for ever would leave a permanent backlog and hammer a dead endpoint:
+      // the last error is kept nowhere but the row goes, and the digest carries the mail.
+      this.db.prepare('DELETE FROM notification_outbox WHERE notification_key = ?').run(notificationKey);
+      return attempts;
+    }
     const nextAttemptAt = new Date(Date.now() + notificationRetryDelayMs(attempts)).toISOString();
     this.db.prepare(
       `UPDATE notification_outbox SET attempts = ?, last_error = ?, next_attempt_at = ?
        WHERE notification_key = ?`,
     ).run(attempts, String(error).slice(0, 500), nextAttemptAt, notificationKey);
+    return attempts;
   }
 
   /** Hold a notification until a time, without counting an attempt: the owner put its message off until then. */

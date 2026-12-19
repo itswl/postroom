@@ -72,7 +72,7 @@ export function defineAccounts(b: Builder): void {
         'junk, trash) when it is one of those, flags, special-use markers, whether it is selectable, and how many ' +
         'messages it holds and how many are unread when the server says so cheaply. Uses LIST and STATUS; it does ' +
         'not open folders or change mail. browse_folder lists what is in one.',
-      inputSchema: { account: z.string().min(1) },
+      inputSchema: { account: z.string().min(1).max(320) },
     },
     async (args) => {
       const account = loadConfig().accounts.find((candidate) => candidate.username === args.account);

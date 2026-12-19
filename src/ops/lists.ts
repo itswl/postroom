@@ -43,7 +43,7 @@ export function defineLists(b: Builder): void {
     'mail_summary',
     {
       description: 'Summarize processed and pushed messages in a time window, including spam and spam rescues.',
-      inputSchema: { hours: z.number().int().positive().default(24) },
+      inputSchema: { hours: z.number().int().positive().max(24 * 90).default(24) },
     },
     async (args) => json(store.summarize(args.hours)),
   );

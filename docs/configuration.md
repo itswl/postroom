@@ -135,7 +135,7 @@ The reference needs an agent's token as its bearer credential (Agents → Add ag
 
 A push that fails with a network error, a timeout, or HTTP 408/429/5xx is retried up to Settings → Notifications → More options → **Delivery attempts** times (`SINK_RETRY_ATTEMPTS`, default `3`, seconds apart) and then waits in the durable outbox. Outbox retries back off exponentially, and the backoff is kept in the database: the first waits a minute, and the wait doubles up to an hour, so a failed endpoint is not hammered on every poll. Once an endpoint has used up its retries, later pushes to it make a single attempt until one succeeds, so a dead endpoint does not stretch every poll. MCP `recovery_status` shows the next attempt time.
 
-Only real failures wait in the outbox. An output that declines a message under its own threshold, such as **Feishu receives** or **Webhook receives**, settles it immediately and the digest carries it, so a pending count in MCP `health` always means something is genuinely undelivered.
+Only real failures wait in the outbox. An output that declines a message under its own threshold, such as **Feishu receives** or **Webhook receives**, settles it immediately and the digest carries it, so a pending count in MCP `health` always means something is genuinely undelivered. A notice that keeps failing is dropped after twenty attempts and left to the digest, and an expired verification-code notice is dropped rather than retried.
 
 ## What gets pushed
 

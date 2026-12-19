@@ -34,7 +34,7 @@ type DatabaseSync = import('node:sqlite').DatabaseSync;
 
 export type { MailRecord, MailRow, QueryOptions, MailThread, SentAddress, SentSource, SentRecord, SentRow, SentCursorRow, Contact, ConversationEntry, MailActionAudit, McpAuditEvent, DeadLetterRow, CursorRow, NotificationOutboxRow, FeedbackLabel, PushSubscriptionRow, RowCursor } from './state/types.js';
 export { NOBODYS } from './state/types.js';
-export { ATTENTION_SINCE_KEY, REJUDGED_KEY, LEDGER_ANCHOR_KEY, SNOOZE_CHECKED_KEY, CONVERSATION_LIMIT, MAX_CONTACTS, SENT_TEXT_CHARS, SENT_FOLDER_CLIENT, doneListDays, notificationRetryDelayMs, contactMatches, toOwnOnly } from './state/shared.js';
+export { ATTENTION_SINCE_KEY, REJUDGED_KEY, LEDGER_ANCHOR_KEY, SNOOZE_CHECKED_KEY, CONVERSATION_LIMIT, MAX_CONTACTS, MAX_OUTBOX_ATTEMPTS, SENT_TEXT_CHARS, SENT_FOLDER_CLIENT, doneListDays, notificationRetryDelayMs, contactMatches, toOwnOnly } from './state/shared.js';
 
 export class StateStore {
   private readonly db: DatabaseSync;

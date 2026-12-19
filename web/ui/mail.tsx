@@ -5,7 +5,7 @@
  * it turns up.
  */
 import type { JSX } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { act, laterChoices, localToIso, putOff, setDone } from '../lib/acts.ts';
 import { call } from '../lib/api.ts';
 import { count, t, word } from '../lib/i18n.ts';
@@ -82,7 +82,11 @@ export function Row(props: RowProps): JSX.Element {
     move(0);
     if (dx > 88) void setDone(row, !done);
     else if (dx < -88 && props.onLater && !done) props.onLater(row);
-    if (Math.abs(dx) > 12) swallow.current = true;
+    if (Math.abs(dx) > 12) {
+      swallow.current = true;
+      // If no click follows this gesture, the next real tap must not be swallowed.
+      window.setTimeout(() => { swallow.current = false; }, 400);
+    }
   };
   const swallow = useRef(false);
 
@@ -138,6 +142,7 @@ export function Row(props: RowProps): JSX.Element {
 export function LaterSheet(props: { row: MailRow | null; onClose: () => void; onPicked?: () => void }): JSX.Element | null {
   const [custom, setCustom] = useState('');
   const row = props.row;
+  useEffect(() => { setCustom(''); }, [row?.dedupKey]);
   if (!row) return null;
   const pick = async (at: string | 'now' | null): Promise<void> => {
     props.onClose();

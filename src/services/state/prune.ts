@@ -42,17 +42,23 @@ export class PruneStore {
     this.db.prepare('DELETE FROM owner_filed WHERE created_at < ?').run(cutoff);
     const mailActions = Number(this.db.prepare('DELETE FROM mail_actions WHERE created_at < ?').run(cutoff).changes);
     // What agents did and asked goes with the mail it was about. A proposal still waiting is kept until it is decided.
-    // The chain's anchor moves to the newest row going: verification resumes
-    // from it, and the log line carries the same hash out of the database, so
-    // deleting the anchor row and the meta together still meets a witness.
-    const anchor = this.db.prepare(
-      'SELECT hash FROM ledger WHERE at < ? AND hash IS NOT NULL ORDER BY id DESC LIMIT 1',
-    ).get(cutoff) as Record<string, unknown> | undefined;
-    if (typeof anchor?.['hash'] === 'string' && anchor['hash']) {
-      this.store.meta.setMeta(LEDGER_ANCHOR_KEY, anchor['hash']);
-      log.info(`ledger pruned up to its row hash ${anchor['hash']}`);
+    // The chain is deleted only as a contiguous prefix by id, never a row from its middle: a row with an older
+    // timestamp after a newer one waits until the newer one is old too. The anchor moves to the newest sealed row
+    // going: verification resumes from it, and the log line carries the same hash out of the database, so deleting
+    // the anchor row and the meta together still meets a witness.
+    const firstKept = this.db.prepare('SELECT MIN(id) AS id FROM ledger WHERE at >= ?').get(cutoff) as Record<string, unknown> | undefined;
+    const maxId = Number((this.db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM ledger').get() as Record<string, unknown>)['id'] ?? 0);
+    const maxDeleteId = firstKept?.['id'] === null || firstKept?.['id'] === undefined ? maxId : Number(firstKept['id']) - 1;
+    if (maxDeleteId > 0) {
+      const anchor = this.db.prepare(
+        'SELECT hash FROM ledger WHERE id <= ? AND hash IS NOT NULL ORDER BY id DESC LIMIT 1',
+      ).get(maxDeleteId) as Record<string, unknown> | undefined;
+      if (typeof anchor?.['hash'] === 'string' && anchor['hash']) {
+        this.store.meta.setMeta(LEDGER_ANCHOR_KEY, anchor['hash']);
+        log.info(`ledger pruned up to its row hash ${anchor['hash']}`);
+      }
+      this.db.prepare('DELETE FROM ledger WHERE id <= ?').run(maxDeleteId);
     }
-    this.db.prepare('DELETE FROM ledger WHERE at < ?').run(cutoff);
     this.db.prepare(`DELETE FROM proposals WHERE created_at < ? AND status != 'pending'`).run(cutoff);
     const digests = Number(this.db.prepare('DELETE FROM digest_log WHERE sent_at < ?').run(cutoff).changes);
     // The owner's own mail goes with the same retention, counted from the day

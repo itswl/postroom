@@ -31,7 +31,7 @@ import {
 import * as digest from './digest.js';
 import * as health from './health.js';
 import type { Sink } from './sink.js';
-import type { SentCursorRow, SentRecord, StateStore } from './state.js';
+import { MAX_OUTBOX_ATTEMPTS, type SentCursorRow, type SentRecord, type StateStore } from './state.js';
 import { getLogger } from '../logger.js';
 import { intEnv, envRaw } from '../env.js';
 import { metrics } from '../metrics.js';
@@ -359,7 +359,7 @@ export class Watcher {
       const entries = [...history, ...earlier].slice(-limit);
       if (entries.length) contexts.set(message, entries);
 
-      const sensitive = sensitiveKindOf(message.subject, message.body);
+      const sensitive = sensitiveKindOf(message.subject, message.body, message);
       const current: ThreadContextEntry = {
         subject: sensitive ? SENSITIVE_WORDS[sensitive].hidden : message.subject,
         from: `${message.fromName} <${message.fromAddr}>`,
@@ -410,6 +410,12 @@ export class Watcher {
       // Answered from another client while its notification waited: dealt
       // with, and the notification dropped with its digest line.
       if (row && this.answeredAlready(entry.notificationKey, entry.message.subject, true)) continue;
+      // A verification code that has expired is worth nothing to anyone: do not retry it forever.
+      if (this.expiredCodeNotice(entry)) {
+        this.state.dropNotification(entry.notificationKey);
+        log.info(`Dropped an expired verification-code notification: ${entry.notificationKey}`);
+        continue;
+      }
       const outcome = await this.sink.push(entry.message, entry.result);
       if (outcome === 'delivered') {
         this.state.markNotificationDelivered(entry.notificationKey);
@@ -425,10 +431,24 @@ export class Watcher {
         this.state.dropNotification(entry.notificationKey);
         log.info(`Every output declines ${entry.notificationKey}; left to the digest.`);
       } else {
-        this.state.markNotificationFailed(entry.notificationKey, 'sink delivery failed');
+        const attempts = this.state.markNotificationFailed(entry.notificationKey, 'sink delivery failed');
         metrics.addCounter('postroom.notifications.failed', 1, { channel: 'outbox_retry' });
+        if (attempts >= MAX_OUTBOX_ATTEMPTS) {
+          this.state.upsertDigest(entry.notificationKey, digest.toDigestItem(entry.message, entry.result));
+        }
       }
     }
+  }
+
+  /** A verification-code notice old enough to be useless (its stated lifetime is past, or more than fifteen minutes). */
+  private expiredCodeNotice(entry: { message: MailMessage; result: TriageResult; createdAt: string }, at = Date.now()): boolean {
+    if (!entry.result.sensitiveVerification) return false;
+    const kind = entry.result.sensitiveKind ?? (entry.result.verificationCode ? 'code' : undefined);
+    if (kind !== 'code') return false;
+    const expires = Date.parse(entry.result.codeExpiresAt ?? '');
+    if (Number.isFinite(expires) && expires <= at) return true;
+    const filed = Date.parse(entry.createdAt);
+    return Number.isFinite(filed) && at - filed > 15 * 60_000;
   }
 
   private outcomeFields(message: MailMessage, result: TriageResult) {

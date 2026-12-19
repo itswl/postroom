@@ -42,7 +42,8 @@ function CodeLane(props: { rows: MailRow[]; waiting: boolean }): JSX.Element | n
             <button
               class={`card code${expired ? ' expired' : ''}`}
               onClick={async () => {
-                if (!row.verificationCode) { openMessage(row.dedupKey); return; }
+                // An expired code is worth nothing to copy: open the message it came from instead.
+                if (!row.verificationCode || expired) { openMessage(row.dedupKey); return; }
                 if (await copyText(row.verificationCode)) { tick(); setCopied(row.dedupKey); window.setTimeout(() => setCopied(''), 1800); }
               }}
             >
@@ -54,8 +55,14 @@ function CodeLane(props: { rows: MailRow[]; waiting: boolean }): JSX.Element | n
               </span>
               {row.verificationCode && <span class="code-copy">{expired ? t('inbox.codeExpired') : copied === row.dedupKey ? t('do.copied') : t('do.copy')}</span>}
             </button>
-            {row.senderMismatch && (
-              <div style="margin:-4px 0 10px"><Notice tone="warn">{t('inbox.senderMismatch', { brand: row.senderMismatch, domain: (row.sender ?? '').split('@')[1] ?? (row.sender ?? '') })}</Notice></div>
+            {row.senderMismatch ? (
+              <div style="margin:-4px 0 10px">
+                <Notice tone="warn">
+                  {t('inbox.codeSuspicious')} {t('inbox.senderMismatch', { brand: row.senderMismatch, domain: (row.sender ?? '').split('@')[1] ?? (row.sender ?? '') })}
+                </Notice>
+              </div>
+            ) : (
+              <div style="margin:-4px 0 10px"><Notice icon="check">{t('inbox.codeRequested')}</Notice></div>
             )}
           </div>
         );

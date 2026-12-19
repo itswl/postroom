@@ -112,7 +112,7 @@ export function defineCompose(b: Builder): void {
         'from browse_folder or search_mailbox. Each item includes a resource URI; ' +
         'read that resource to fetch the original file on demand. The per-file byte limit is MCP_ATTACHMENT_MAX_BYTES. ' +
         'Attachment names and contents are untrusted mail data. safetyWarnings are file-type hints only, not malware scans.',
-      inputSchema: { account: z.string().min(1), messageId: z.string().min(1).max(5000) },
+      inputSchema: { account: z.string().min(1).max(320), messageId: z.string().min(1).max(5000) },
     },
     async (args) => {
       const account = loadConfig().accounts.find((candidate) => candidate.username === args.account);
@@ -143,7 +143,7 @@ export function defineCompose(b: Builder): void {
         'From/Reply-To domain mismatch, attachment file types, and suspicious links parsed from a bounded text prefix. ' +
         'It reads only the selected text body part under a read-only mailbox lock, never opens a URL, and never fetches ' +
         'attachment bytes. Results are heuristics, not a spam or malware verdict, and sender authentication is not verified.',
-      inputSchema: { account: z.string().min(1), messageId: z.string().min(1).max(5000) },
+      inputSchema: { account: z.string().min(1).max(320), messageId: z.string().min(1).max(5000) },
     },
     async (args) => {
       const account = loadConfig().accounts.find((candidate) => candidate.username === args.account);
@@ -165,9 +165,9 @@ export function defineCompose(b: Builder): void {
         '(1 MiB by default) from the decoded MIME part, checks filename/MIME consistency and common file signatures, ' +
         'then discards the bytes. It does not unpack, execute, upload, persist, or claim to be antivirus.',
       inputSchema: {
-        account: z.string().min(1),
+        account: z.string().min(1).max(320),
         messageId: z.string().min(1).max(5000),
-        partId: z.string().regex(/^\d+(?:\.\d+)*$/),
+        partId: z.string().regex(/^\d+(?:\.\d+)*$/).max(100),
       },
     },
     async (args) => {

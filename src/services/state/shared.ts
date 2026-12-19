@@ -66,6 +66,8 @@ export const tellSoon = (): string => new Date(Date.now() + TELL_MARGIN_MS).toIS
 export const FRESH_WAKE_MARK_MS = 3 * 60_000;
 /** Nobody may be reading the list (notifications off); it must not grow without end. */
 export const MAX_REJUDGED = 200;
+/** A failed notification is tried this many times in the durable outbox, then dropped in favour of the digest. */
+export const MAX_OUTBOX_ATTEMPTS = 20;
 /** How far back the change signature looks; a little past the widest window the page offers. */
 export const SIGNATURE_WINDOW_DAYS = 35;
 /** More than anyone has browsers; the oldest gives way to the newest. */

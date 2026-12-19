@@ -103,6 +103,7 @@ function Conversation(props: { id: string; current: string }): JSX.Element | nul
     [props.id], { live: true },
   );
   const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => { setOpen(null); }, [props.id]);
   const messages = loaded.data?.messages ?? [];
   if (loaded.error && !loaded.data) {
     return (
@@ -159,6 +160,7 @@ interface SafetyReport {
 /** Clues about the sender and the links, asked for when wanted: what the mailbox's provider said, and what postroom reads locally. */
 function Safety(props: { id: string; account: string }): JSX.Element {
   const [report, setReport] = useState<SafetyReport | null>(null);
+  useEffect(() => { setReport(null); }, [props.id]);
   return (
     <section class="reader-part">
       <div class="reader-part-head">
@@ -186,6 +188,7 @@ type AttachmentItem = NonNullable<NonNullable<MailRow['attachmentManifest']>['it
 function Attachments(props: { id: string; account: string; row?: MailRow }): JSX.Element | null {
   const stored = props.row?.attachmentManifest?.items.filter((item) => !item.inline) ?? [];
   const [checked, setChecked] = useState<Record<string, { ok: boolean; n: number } | 'busy'>>({});
+  useEffect(() => { setChecked({}); }, [props.id]);
   // A message postroom never stored says what it carries only when its mailbox is asked.
   const loaded = useLoad(
     (signal) => (props.row ? Promise.resolve(undefined) : call<{ attachments: AttachmentItem[] }>('list_attachments', { account: props.account, messageId: props.id }, signal, { timeoutMs: 60_000 })),
@@ -219,7 +222,7 @@ function Attachments(props: { id: string; account: string; row?: MailRow }): JSX
               <button
                 class="btn small quiet" disabled={state === 'busy'}
                 onClick={async () => {
-                  setChecked({ ...checked, [item.partId]: 'busy' });
+                  setChecked((before) => ({ ...before, [item.partId]: 'busy' }));
                   try {
                     const report = await call<{ findings?: unknown[] }>('scan_attachment', { account: props.account, messageId: props.id, partId: item.partId });
                     const n = report.findings?.length ?? 0;
@@ -280,7 +283,7 @@ export function Reader(props: { id: string }): JSX.Element {
   const starred = Boolean(message?.flags?.flagged);
   const target = { dedupKey: id };
 
-  useEffect(() => { setCleaned(null); setImagesOnce(false); setPlain(false); setJudged(''); }, [id]);
+  useEffect(() => { setCleaned(null); setImagesOnce(false); setPlain(false); setJudged(''); setLater(false); setMoving(false); }, [id]);
   // Shortcuts, for a keyboard: the same things the bar does.
   useEffect(() => {
     const onKey = (event: Event): void => {

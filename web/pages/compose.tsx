@@ -341,11 +341,11 @@ export function Compose(props: { start: ComposeStart; onClose: () => void }): JS
           {copies && <People label={t('write.bcc')} value={bcc} onChange={setBcc} />}
           <div class="compose-row">
             <span>{t('write.subject')}</span>
-            <input type="text" value={subject} aria-label={t('write.subject')} onInput={(event) => setSubject((event.target as HTMLInputElement).value)} />
+            <input type="text" value={subject} maxLength={2000} aria-label={t('write.subject')} onInput={(event) => setSubject((event.target as HTMLInputElement).value)} />
           </div>
 
           <textarea
-            ref={area} class="compose-text" value={text} placeholder={t('write.text')} aria-label={t('write.text')}
+            ref={area} class="compose-text" value={text} maxLength={400_000} placeholder={t('write.text')} aria-label={t('write.text')}
             data-autofocus={start.mode === 'reply' || start.mode === 'replyAll' ? '' : undefined}
             onInput={(event) => setText((event.target as HTMLTextAreaElement).value)}
           />

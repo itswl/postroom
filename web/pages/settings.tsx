@@ -228,8 +228,8 @@ function RecognitionTest(): JSX.Element {
       <div class="section-head"><h2 class="t-label">{t('recog.title')}</h2></div>
       <div class="card card-pad">
         <p class="t-meta" style="margin-bottom:12px">{t('recog.help')}</p>
-        <input class="input" value={subject} placeholder={t('recog.subject')} onInput={(event) => setSubject((event.target as HTMLInputElement).value)} />
-        <textarea class="textarea" style="margin-top:8px" rows={5} value={body} placeholder={t('recog.body')} onInput={(event) => setBody((event.target as HTMLTextAreaElement).value)} />
+        <input class="input" value={subject} maxLength={500} placeholder={t('recog.subject')} onInput={(event) => setSubject((event.target as HTMLInputElement).value)} />
+        <textarea class="textarea" style="margin-top:8px" rows={5} maxLength={200_000} value={body} placeholder={t('recog.body')} onInput={(event) => setBody((event.target as HTMLTextAreaElement).value)} />
         <div class="row" style="margin-top:14px">
           <button
             class="btn primary" disabled={busy || !body.trim()}
@@ -404,17 +404,17 @@ function MailboxSheet(props: { state: State; mailbox: Mailbox | 'new' | null; on
         </label>
         <label class="field">
           <span class="field-label">{t('mb.address')}</span>
-          <input class="input" type="email" autocapitalize="off" autocorrect="off" spellcheck={false} value={draft.username} placeholder="you@example.com" onInput={(event) => set({ username: (event.target as HTMLInputElement).value })} />
+          <input class="input" type="email" autocapitalize="off" autocorrect="off" spellcheck={false} value={draft.username} maxLength={320} placeholder="you@example.com" onInput={(event) => set({ username: (event.target as HTMLInputElement).value })} />
         </label>
         {!oauth && (
           <label class="field">
             <span class="field-label">{t('mb.password')}</span>
-            <input class="input" type="password" autocomplete="off" value={draft.password} placeholder={saved?.hasPassword ? t('mb.passwordKeep') : ''} onInput={(event) => set({ password: (event.target as HTMLInputElement).value })} />
+            <input class="input" type="password" autocomplete="off" value={draft.password} maxLength={1000} placeholder={saved?.hasPassword ? t('mb.passwordKeep') : ''} onInput={(event) => set({ password: (event.target as HTMLInputElement).value })} />
           </label>
         )}
         {draft.provider === 'imap' && (
           <div class="row" style="margin-top:16px;align-items:flex-start">
-            <label class="field grow" style="margin:0"><span class="field-label">{t('mb.host')}</span><input class="input" value={draft.host} placeholder="imap.example.com" onInput={(event) => set({ host: (event.target as HTMLInputElement).value })} /></label>
+            <label class="field grow" style="margin:0"><span class="field-label">{t('mb.host')}</span><input class="input" value={draft.host} maxLength={255} placeholder="imap.example.com" onInput={(event) => set({ host: (event.target as HTMLInputElement).value })} /></label>
             <label class="field" style="margin:0;width:96px"><span class="field-label">{t('mb.port')}</span><input class="input" type="number" value={draft.port} placeholder="993" onInput={(event) => set({ port: (event.target as HTMLInputElement).value })} /></label>
           </div>
         )}
@@ -455,17 +455,17 @@ function MailboxSheet(props: { state: State; mailbox: Mailbox | 'new' | null; on
             <label class="field"><span class="field-label">{t('mb.fromName')}</span><input class="input" value={draft.fromName} maxLength={160} onInput={(event) => set({ fromName: (event.target as HTMLInputElement).value })} /></label>
             <label class="field">
               <span class="field-label">{t('mb.folders')}</span>
-              <input class="input" value={draft.folders} placeholder="INBOX, spam" onInput={(event) => set({ folders: (event.target as HTMLInputElement).value })} />
+              <input class="input" value={draft.folders} maxLength={4000} placeholder="INBOX, spam" onInput={(event) => set({ folders: (event.target as HTMLInputElement).value })} />
               <span class="field-help">{t('mb.foldersHelp')}</span>
             </label>
             {draft.provider !== 'imap' && (
               <div class="row" style="margin-top:16px;align-items:flex-start">
-                <label class="field grow" style="margin:0"><span class="field-label">{t('mb.host')}</span><input class="input" value={draft.host} placeholder={preset?.host ?? ''} onInput={(event) => set({ host: (event.target as HTMLInputElement).value })} /></label>
+                <label class="field grow" style="margin:0"><span class="field-label">{t('mb.host')}</span><input class="input" value={draft.host} maxLength={255} placeholder={preset?.host ?? ''} onInput={(event) => set({ host: (event.target as HTMLInputElement).value })} /></label>
                 <label class="field" style="margin:0;width:96px"><span class="field-label">{t('mb.port')}</span><input class="input" type="number" value={draft.port} placeholder="993" onInput={(event) => set({ port: (event.target as HTMLInputElement).value })} /></label>
               </div>
             )}
             <div class="row" style="margin-top:16px;align-items:flex-start">
-              <label class="field grow" style="margin:0"><span class="field-label">{t('mb.smtpHost')}</span><input class="input" value={draft.smtpHost} onInput={(event) => set({ smtpHost: (event.target as HTMLInputElement).value })} /></label>
+              <label class="field grow" style="margin:0"><span class="field-label">{t('mb.smtpHost')}</span><input class="input" value={draft.smtpHost} maxLength={255} onInput={(event) => set({ smtpHost: (event.target as HTMLInputElement).value })} /></label>
               <label class="field" style="margin:0;width:96px"><span class="field-label">{t('mb.smtpPort')}</span><input class="input" type="number" value={draft.smtpPort} placeholder="465" onInput={(event) => set({ smtpPort: (event.target as HTMLInputElement).value })} /></label>
             </div>
             <div class="setrow" style="padding:14px 0 0">

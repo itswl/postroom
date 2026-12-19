@@ -11,6 +11,14 @@ import {  McpToolError  } from '../mcp-errors.js';
 import {  z  } from 'zod';
 import type {  Builder  } from './catalogue.js';
 
+/** Setting names and values in one save/test call, bounded before the route sees them. */
+const SETTING_KEYS = z.string().min(1).max(100);
+const SETTING_VALUE = z.string().max(100_000);
+const settingValues = (allowNull: boolean) => z.record(
+  SETTING_KEYS,
+  allowNull ? z.union([SETTING_VALUE, z.null()]) : SETTING_VALUE,
+).refine((values) => Object.keys(values).length <= 200, 'give at most 200 settings in one call');
+
 export function defineSettings(b: Builder): void {
   const { env, define, client, principal } = b;
   const registerTool = define;
@@ -87,7 +95,7 @@ export function defineSettings(b: Builder): void {
           'effect through a restart of the server, which the answer says is coming or due. Who the agents are and ' +
           'what each is granted is not a setting, and is not changed here: that is the owner\'s alone.',
         inputSchema: {
-          values: z.record(z.string(), z.union([z.string(), z.null()])),
+          values: settingValues(true),
         },
       },
       async (args) => {
@@ -203,7 +211,7 @@ export function defineSettings(b: Builder): void {
           'subscribed to browser push): on the owner\'s own request, as it reaches them. With no values it is sent with ' +
           'the settings as stored; values holds notification settings to try before they are saved, by the keys ' +
           'get_settings lists. The answer says whether it was delivered and what the channel said.',
-        inputSchema: { values: z.record(z.string(), z.string()).optional() },
+        inputSchema: { values: settingValues(false).optional() },
       },
       async (args) => {
         const result = await attempt('/api/admin/test/notifications', { values: args.values ?? {} }, 'not_delivered');
@@ -218,7 +226,7 @@ export function defineSettings(b: Builder): void {
           'Ask the model once, with a one-word reply expected: whether the AI settings work. With no values the settings ' +
           'as stored are used; values holds AI settings to try before they are saved, by the keys get_settings lists. ' +
           'The answer says whether the model answered, and how long it took.',
-        inputSchema: { values: z.record(z.string(), z.string()).optional() },
+        inputSchema: { values: settingValues(false).optional() },
       },
       async (args) => {
         const result = await attempt('/api/admin/test/model', { values: args.values ?? {} }, 'model_failed');
@@ -235,7 +243,7 @@ export function defineSettings(b: Builder): void {
           'holds decision model settings to try before they are saved (DECIDER_BASE_URL, DECIDER_API_TOKEN, ' +
           'DECIDER_MODEL), held to what you may save. The answer says whether it answered, with its judgement, or the ' +
           'service\'s own words for why not.',
-        inputSchema: { values: z.record(z.string(), z.string()).optional() },
+        inputSchema: { values: settingValues(false).optional() },
       },
       async (args) => {
         const result = await attempt('/api/admin/test/decider', { values: args.values ?? {} }, 'decider_failed');

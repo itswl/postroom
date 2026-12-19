@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import './setup.js';
 import { ROLES } from '../src/agents/grants.js';
-import { activity, record, storyOf, tally } from '../src/agents/ledger.js';
+import { activity, ledgerChainStatus, record, storyOf, tally } from '../src/agents/ledger.js';
 import {
   decisionsFor, expireProposals, fileProposal, getProposal, hasUntoldDecisions, listProposals, MAX_FILED_PER_DAY, MAX_PENDING_PER_AGENT,
   pendingCount, ProposalError, settleProposal, withdrawAllOf, withdrawProposal,
@@ -68,6 +68,24 @@ describe('the agents', () => {
       expect(() => makeAgent(store, { name: taken })).toThrow(AgentError);
     }
     expect(listAgents(store)).toEqual([]);
+  });
+
+  it('prune removes only a contiguous prefix of the ledger, so the hash chain never breaks on an out-of-order timestamp', () => {
+    const store = new StateStore(':memory:');
+    const oldAt = new Date(Date.now() - 200 * 86_400_000).toISOString();
+    record(store, { actor: 'owner', op: 'a', outcome: 'done', at: oldAt });
+    record(store, { actor: 'owner', op: 'b', outcome: 'done', at: oldAt });
+    record(store, { actor: 'owner', op: 'c', outcome: 'done' });
+    record(store, { actor: 'owner', op: 'd', outcome: 'done', at: oldAt });
+    store.prune(90);
+    // The old row after the fresh one stays until the fresh one can go too: deleting it would cut the chain.
+    expect(store.agents.ledgerAllRows().map((row) => row['op'])).toEqual(['c', 'd']);
+    expect(ledgerChainStatus(store)).toMatchObject({ ok: true });
+    // Once all are old, the whole prefix goes and verification resumes from the new anchor.
+    store.testSql.prepare('UPDATE ledger SET at = ?').run(oldAt);
+    store.prune(90);
+    expect(store.agents.ledgerAllRows()).toEqual([]);
+    expect(ledgerChainStatus(store)).toMatchObject({ ok: true });
   });
 
   it('when revoked give back what they had taken and withdraw what they still asked for; what they did stays', () => {

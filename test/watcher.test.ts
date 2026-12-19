@@ -209,6 +209,19 @@ function twoMailboxes(): WatchConfig {
   };
 }
 
+describe('notification outbox expiry', () => {
+  it('drops a verification code whose lifetime is past instead of retrying it', async () => {
+    const { w, state, sink } = watcher();
+    state.enqueueNotification('me@qq.com|<expired@x>', makeMessage({ messageId: '<expired@x>' }), makeResult({
+      importance: 'warning', sensitiveVerification: true, sensitiveKind: 'code', verificationCode: '482913',
+      codeExpiresAt: new Date(Date.now() - 60_000).toISOString(), decidedBy: 'local',
+    }));
+    await w.flushDue();
+    expect(sink.pushed).toEqual([]);
+    expect(state.pendingNotifications()).toEqual([]);
+  });
+});
+
 describe('self-forwarded copies', () => {
   it('records the copy but neither pushes it nor repeats it in the digest', async () => {
     // Earlier tests leave triage() mocked; this one needs the real rule layer.
