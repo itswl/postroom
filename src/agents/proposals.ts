@@ -43,7 +43,7 @@ function parseSealedJson(purpose: string, value: unknown): unknown {
   try { return JSON.parse(openJsonText(purpose, value)) as unknown; } catch { return null; }
 }
 
-export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'expired' | 'failed';
+export type ProposalStatus = 'pending' | 'deciding' | 'approved' | 'rejected' | 'withdrawn' | 'expired' | 'failed';
 
 export interface Proposal {
   id: number;
