@@ -194,21 +194,52 @@ export function pendingCount(store: StateStore, agent?: string): number {
 export function settleProposal(
   store: StateStore, id: number,
   outcome: { status: Exclude<ProposalStatus, 'pending'>; by: string; note?: string | undefined; result?: unknown },
+  claimedFrom?: ProposalStatus,
 ): Proposal {
   const before = getProposal(store, id);
   if (!before) throw new ProposalError('no_proposal', `there is no proposal ${id}`);
-  if (before.status !== 'pending' && before.status !== 'failed') {
+  const from = claimedFrom ?? before.status;
+  if (claimedFrom === undefined && before.status !== 'pending' && before.status !== 'failed') {
     throw new ProposalError('decided', `proposal ${id} was already ${before.status}`);
   }
-  store.agents.settleProposalRow(
+  if (claimedFrom !== undefined && before.status !== claimedFrom) {
+    throw new ProposalError('decided', `proposal ${id} was already ${before.status}`);
+  }
+  const settled = store.agents.settleProposalRow(
     id, outcome.status, now(), outcome.by, outcome.note ? outcome.note.slice(0, 500) : null,
     outcome.result === undefined ? null : sealJsonText(RESULT_PURPOSE, JSON.stringify(outcome.result).slice(0, 20_000)),
+    from,
   );
+  if (!settled) {
+    const current = getProposal(store, id);
+    throw new ProposalError('decided', `proposal ${id} was already ${current?.status ?? 'gone'}`);
+  }
   // Nothing runs from a turned-down, taken-back or lapsed proposal's arguments
   // again, so they are slimmed and scrubbed. An approved one's are kept whole
   // (sealed, as at filing): they are the record of what was carried out. A
   // failed one's are kept whole too, because the owner may try it again.
   if (CLOSED.has(outcome.status)) slimArguments(store, [id]);
+  store.touch();
+  return getProposal(store, id)!;
+}
+
+/**
+ * Take a proposal for deciding with one conditional database update, so two
+ * processes serving the page cannot both carry it out: only the winner moves
+ * it from pending (or failed) to deciding. A loser is told it was already
+ * decided. The winner settles it afterwards with settleProposal(..., 'deciding').
+ */
+export function claimProposal(store: StateStore, id: number, by: string): Proposal {
+  const before = getProposal(store, id);
+  if (!before) throw new ProposalError('no_proposal', `there is no proposal ${id}`);
+  if (before.status !== 'pending' && before.status !== 'failed') {
+    throw new ProposalError('decided', `proposal ${id} was already ${before.status}`);
+  }
+  if (!store.agents.claimProposalRow(id, now(), by)) {
+    const current = getProposal(store, id);
+    const state = current?.status === 'deciding' ? 'being decided' : current?.status ?? 'gone';
+    throw new ProposalError('decided', `proposal ${id} was already ${state}`);
+  }
   store.touch();
   return getProposal(store, id)!;
 }

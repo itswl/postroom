@@ -279,6 +279,7 @@ export function defineWork(b: Builder): void {
     },
     async (args) => {
       const key = b.storedRef(b.refOf(args.messageId, args.account));
+      b.queueGuard(key);
       const row = handToOwner(store, key, principal, args.reason.trim(), args.tell);
       if (!row) throw new McpToolError('NOT_FOUND', 'mail record not found');
       b.catalogue.ledgered = true;
@@ -352,7 +353,7 @@ export function defineWork(b: Builder): void {
         id: z.number().int().positive(),
         decision: z.enum(['approve', 'reject']),
         note: z.string().max(500).optional(),
-        changes: z.record(z.string(), z.unknown()).optional(),
+        changes: z.record(z.string().min(1).max(100), z.unknown()).refine((changes) => Object.keys(changes).length <= 100, 'give at most 100 changes').optional(),
       },
     },
     async (args) => {

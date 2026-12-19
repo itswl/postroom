@@ -231,10 +231,23 @@ export class AgentsStore {
     ).all(...params, limit) as Array<Record<string, unknown>>;
   }
 
-  settleProposalRow(id: number, status: string, decidedAt: string, by: string, note: string | null, sealedResult: string | null): void {
-    this.db.prepare(
-      `UPDATE proposals SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, result = ?, told_agent = 0 WHERE id = ?`,
-    ).run(status, decidedAt, by, note, sealedResult, id);
+  /** Atomically take a waiting or failed proposal for one decider. */
+  claimProposalRow(id: number, at: string, by: string): boolean {
+    const result = this.db.prepare(
+      `UPDATE proposals SET status = 'deciding', decided_at = ?, decided_by = ?, decision_note = NULL, result = NULL, told_agent = 0
+       WHERE id = ? AND status IN ('pending', 'failed')`,
+    ).run(at, by, id);
+    return Number(result.changes) === 1;
+  }
+
+  settleProposalRow(
+    id: number, status: string, decidedAt: string, by: string, note: string | null, sealedResult: string | null, fromStatus: string,
+  ): boolean {
+    const result = this.db.prepare(
+      `UPDATE proposals SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, result = ?, told_agent = 0
+       WHERE id = ? AND status = ?`,
+    ).run(status, decidedAt, by, note, sealedResult, id, fromStatus);
+    return Number(result.changes) === 1;
   }
 
   pendingProposalCount(agent?: string): number {

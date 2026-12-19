@@ -7,7 +7,7 @@ import './setup.js';
 import { agentEnv, asAgent, asOwner, ownerEnv, refusalOf } from './helpers.js';
 import { ROLES, type Grants } from '../src/agents/grants.js';
 import { activity } from '../src/agents/ledger.js';
-import { getProposal, listProposals } from '../src/agents/proposals.js';
+import { claimProposal, getProposal, listProposals, ProposalError, settleProposal } from '../src/agents/proposals.js';
 import { agentPrincipal, owner } from '../src/agents/principal.js';
 import { agentByToken, getAgent, makeAgent } from '../src/agents/registry.js';
 import { callArguments, runCli } from '../src/cli.js';
@@ -147,6 +147,28 @@ describe('the gate', () => {
     // The act ran once: one done line, not two.
     expect(activity(store).filter((entry) => entry.op === 'mark_handled' && entry.outcome === 'done')).toHaveLength(1);
     expect(store.getMail('k2')!.handledAt).not.toBeNull();
+  });
+
+  it('claims a proposal atomically across store connections, so two processes cannot both decide it', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'postroom-decide-')), 'state.db');
+    const one = new StateStore(path);
+    const two = new StateStore(path);
+    one.markSeen('k2', 'me@qq.com', 'subject k2');
+    one.recordOutcome('k2', 'warning', true, { messageId: '<k2@x>', sender: 'billing@vendor.com', senderName: 'Vendor', summary: 'summary of k2', folder: 'INBOX' });
+    await asAgent(one, APPRENTICE, 'mark_handled', { messageId: 'k2', reason: 'paid' }, { backend });
+    const [asked] = listProposals(one);
+    // Both connections see it waiting; only the conditional database update can take it.
+    const claimed = claimProposal(one, asked!.id, 'owner');
+    expect(claimed.status).toBe('deciding');
+    expect(() => claimProposal(two, asked!.id, 'owner')).toThrow(ProposalError);
+    // A second process's decide call is refused, and the act runs once when the winner settles it.
+    expect(await refusalOf(asOwner(two, 'decide_proposal', { id: asked!.id, decision: 'approve' }, { backend })))
+      .toMatchObject({ code: 'ACTION_REFUSED' });
+    expect(one.getMail('k2')!.handledAt).toBeNull();
+    settleProposal(one, asked!.id, { status: 'rejected', by: 'owner' }, 'deciding');
+    expect(getProposal(two, asked!.id)!.status).toBe('rejected');
+    one.close();
+    two.close();
   });
 
   it('writes an approved act in the name of the agent that asked, even one no longer in the list', async () => {
@@ -597,6 +619,10 @@ describe('the queue, with agents at work', () => {
     const other = agent('scout', ROLES.operator);
     expect(await refusalOf(asAgent(store, other, 'mark_handled', { messageId: 'k2' }, { backend }))).toMatchObject({ code: 'ACTION_REFUSED' });
     expect(await refusalOf(asAgent(store, other, 'take_mail', { messageId: 'k2' }))).toMatchObject({ code: 'ACTION_REFUSED' });
+    expect(await refusalOf(asAgent(store, other, 'hand_to_owner', { messageId: 'k2', reason: 'needs a person' }, { backend }))).toMatchObject({ code: 'ACTION_REFUSED' });
+    // The owner's own handover, and the handover of a message another agent took, wait for them too.
+    store.handOver('k3', 'agent:hermes', 'for the owner', false);
+    expect(await refusalOf(asAgent(store, other, 'hand_to_owner', { messageId: 'k3', reason: 'needs a person' }, { backend }))).toMatchObject({ code: 'ACTION_REFUSED' });
     // The one that has it may settle it.
     expect(await asAgent(store, OPERATOR, 'snooze', { messageId: 'k2', until: later(60) }, { backend })).toMatchObject({ snoozedUntil: expect.any(String) });
     // And the owner, whatever an agent has, which takes it over.

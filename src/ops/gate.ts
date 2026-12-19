@@ -23,7 +23,7 @@
 import {  McpToolError  } from '../mcp-errors.js';
 import {  agentPrincipal, may, owner, standing, type Principal  } from '../agents/principal.js';
 import {  record, type Outcome  } from '../agents/ledger.js';
-import {  fileProposal, getProposal, ProposalError, settleProposal, withAskedFiles, type Proposal  } from '../agents/proposals.js';
+import {  claimProposal, fileProposal, getProposal, ProposalError, settleProposal, withAskedFiles, type Proposal  } from '../agents/proposals.js';
 import {  getAgent  } from '../agents/registry.js';
 import {  requestWake  } from '../agents/wake.js';
 import type {  Catalogue, Env  } from './catalogue.js';
@@ -309,14 +309,20 @@ async function decideNow(
   env: Env, id: number, decision: 'approve' | 'reject', note?: string, changes?: Record<string, unknown>,
 ): Promise<{ proposal: Proposal; result?: unknown; error?: { code: string; message: string } }> {
   const store = env.store;
-  const before = getProposal(store, id);
-  if (!before) throw new McpToolError('NOT_FOUND', `there is no proposal ${id}`, 'list_proposals lists the ones that wait.');
-  if (before.status !== 'pending' && before.status !== 'failed') {
-    throw new McpToolError('ACTION_REFUSED', `proposal ${id} was already ${before.status}`, 'Nothing was done. list_proposals shows what still waits.');
-  }
   const by = env.principal.actor;
+  let before: Proposal;
+  try {
+    // One conditional update in the database: across processes only one decider wins.
+    before = claimProposal(store, id, by);
+  } catch (error) {
+    if (error instanceof ProposalError) {
+      throw new McpToolError(error.code === 'no_proposal' ? 'NOT_FOUND' : 'ACTION_REFUSED', error.message,
+        error.code === 'no_proposal' ? 'list_proposals lists the ones that wait.' : 'Nothing was done. list_proposals shows what still waits.');
+    }
+    throw error;
+  }
   if (decision === 'reject') {
-    const proposal = settleProposal(store, id, { status: 'rejected', by, note });
+    const proposal = settleProposal(store, id, { status: 'rejected', by, note }, 'deciding');
     record(store, {
       actor: by, op: 'decide_proposal', outcome: 'done', key: proposal.key, account: proposal.account, via: env.principal.via,
       proposalId: id, detail: { decision: 'reject', of: proposal.op, agent: proposal.agent }, reason: note,
@@ -338,7 +344,7 @@ async function decideNow(
     const result = await invoke(runEnv, before.op, args, { approved: { proposalId: id, by } });
     const proposal = settleProposal(store, id, {
       status: 'approved', by, note: note ?? (changed ? 'carried out with the owner\'s changes' : undefined), result,
-    });
+    }, 'deciding');
     // An operation that writes its own line in the ledger (taking, handing over) writes it without the
     // owner's yes: that is written beside it, so the ledger says who let it through.
     const noted = store.agents.ledgerHasDoneRow(id, before.op) ? {} : undefined;
@@ -352,7 +358,7 @@ async function decideNow(
     return { proposal, result };
   } catch (error) {
     const body = error instanceof McpToolError ? error.toBody() : { code: 'PROVIDER_ERROR', message: 'it could not be carried out' };
-    const proposal = settleProposal(store, id, { status: 'failed', by, note, result: body });
+    const proposal = settleProposal(store, id, { status: 'failed', by, note, result: body }, 'deciding');
     requestWake('decision', proposal.agent);
     return { proposal, error: { code: body.code, message: body.message } };
   }
