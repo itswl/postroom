@@ -185,19 +185,28 @@ const LlmResult = z.object({
     .transform((n) => Math.max(0, Math.min(100, Math.round(n)))),
   // Anything outside the vocabulary, or not a string at all, becomes Other.
   category: z.string().trim().max(60).catch('').transform(canonicalCategory),
-  action_required: z.coerce.boolean().catch(false),
-  summary: z.string().trim().max(800).catch(''),
-  reason: z.string().trim().max(500).catch(''),
-  deadline: z.string().trim().max(60).catch(''),
+  // A model may write a boolean as a word: coerce.boolean would read "false" as true.
+  action_required: z.preprocess((value) => {
+    if (typeof value === 'string') {
+      const word = value.trim().toLowerCase();
+      if (word === 'false' || word === '0' || word === 'no' || word === 'off') return false;
+      if (word === 'true' || word === '1' || word === 'yes' || word === 'on') return true;
+    }
+    return value;
+  }, z.coerce.boolean().catch(false)),
+  // Kept to its limit, not dropped for passing it: a summary a sentence too long is still the most useful field.
+  summary: z.string().trim().catch('').transform((text) => text.slice(0, 800)),
+  reason: z.string().trim().catch('').transform((text) => text.slice(0, 500)),
+  deadline: z.string().trim().catch('').transform((text) => text.slice(0, 60)),
 });
 const LlmResponse = z.object({ results: z.array(LlmResult).default([]) });
 
 /** Summary-stage output when the decision stage already classified the batch. */
 const LlmSummary = z.object({
   index: z.coerce.number().int().nonnegative(),
-  summary: z.string().trim().max(800).catch(''),
-  reason: z.string().trim().max(500).catch(''),
-  deadline: z.string().trim().max(60).catch(''),
+  summary: z.string().trim().catch('').transform((text) => text.slice(0, 800)),
+  reason: z.string().trim().catch('').transform((text) => text.slice(0, 500)),
+  deadline: z.string().trim().catch('').transform((text) => text.slice(0, 60)),
 });
 const LlmSummaryResponse = z.object({ results: z.array(LlmSummary).default([]) });
 

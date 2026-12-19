@@ -73,12 +73,14 @@ export function looksLikeCardShape(candidate: string): boolean {
   return groups.length === 1 || groups.every((group) => group.length === 4);
 }
 
-const PHONE = /(?<![\d/])(?:\+\d{1,3}[ -]?)?(?:\(\d{3}\)[ -]?\d{3}[- ]\d{4}|\d{3}[- ]\d{4}[- ]\d{4}|\d{3}[- ]\d{3}[- ]\d{4}|\d{3}[- ]\d{4})(?![\d/])/;
+// Both global, as every recogniser is: redactForLlm replaces what a pattern finds once, so without the flag only the first of
+// several numbers in a text was taken out, and the rest went to the model.
+const PHONE = /(?<![\d/])(?:\+\d{1,3}[ -]?)?(?:\(\d{3}\)[ -]?\d{3}[- ]\d{4}|\d{3}[- ]\d{4}[- ]\d{4}|\d{3}[- ]\d{3}[- ]\d{4}|\d{3}[- ]\d{4})(?![\d/])/g;
 /** Mainland mobile numbers are 11 digits starting 13-19 and need no separators. */
 const CN_MOBILE = /(?<!\d)1[3-9]\d{9}(?!\d)/;
 const CN_LANDLINE = /(?<!\d)0\d{2,3}[- ]\d{7,8}(?!\d)/;
 /** Province character + letter + five alphanumerics, with the usual suffix characters. */
-const CN_PLATE = /[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳]/;
+const CN_PLATE = /[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳]/g;
 const JWT = new RegExp(JWT_SOURCE, 'g');
 const KEY_PREFIX = new RegExp(KEY_PREFIX_SOURCE, 'g');
 const PRIVATE_KEY = new RegExp(PRIVATE_KEY_SOURCE, 'g');

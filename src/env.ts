@@ -9,7 +9,10 @@ import { setDefaultResultOrder } from 'node:dns';
  * `min`/`max` clamp when given; the result is always an integer.
  */
 export function intEnv(name: string, fallback: number, min?: number, max?: number): number {
-  const raw = Number(process.env[name]);
+  // Blank is not a number either: a variable left empty is one left unset, and Number('') is 0, which once
+  // turned an empty setting into a one-second timeout or a one-millisecond interval where the default was meant.
+  const given = process.env[name];
+  const raw = given === undefined || given.trim() === '' ? Number.NaN : Number(given);
   const value = Number.isFinite(raw) ? Math.floor(raw) : fallback;
   return Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min ?? Number.NEGATIVE_INFINITY, value));
 }

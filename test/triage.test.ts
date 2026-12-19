@@ -318,6 +318,11 @@ describe('LLM layer', () => {
       .toBe('Contact [EMAIL] or [PHONE]; card [CARD].');
   });
 
+  it('redacts every phone number and plate in a text, not the first of each', () => {
+    expect(redactForLlm('Call 202-555-0147 or 202-555-0165 today')).toBe('Call [PHONE] or [PHONE] today');
+    expect(redactForLlm('车牌 京A12345 和 沪B67890')).toBe('车牌 [PLATE] 和 [PLATE]');
+  });
+
   it('redacts card and ID numbers only when their checksum holds', () => {
     // A bank card carries a Luhn check digit and a resident ID carries an ISO 7064
     // check character; waybill and order numbers of the same length do not, and
@@ -595,6 +600,16 @@ describe('mail that stays on this machine', () => {
     const [[, muted]] = await triage([promo], { ...RULES, feedbackNeverImportant: ['news@shop.example'] });
     expect(muted).toMatchObject({ importance: 'info', sensitiveKind: 'link' });
     expect(muted!.reason).not.toContain('照常提醒');
+  });
+
+  it('reads a boolean the model wrote as a word, and keeps a summary that ran past its limit to the limit', async () => {
+    // "false" as text is false (coerce.boolean would read it as true); a summary a sentence too long is cut, not dropped.
+    mockLlm([{ index: 0, importance: 'info', category: 'Work', summary: 's'.repeat(900), reason: 'r'.repeat(520), deadline: '', action_required: 'false' }]);
+    process.env.LLM_API_KEY = 'k';
+    const [[, result]] = await triage([makeMessage({ fromAddr: 'colleague@example.com', subject: 'Re: [acme/web] Fix tests (PR #812)', body: 'Looks good.' })], RULES);
+    expect(result).toMatchObject({ importance: 'info', actionRequired: false, decidedBy: 'llm' });
+    expect(result!.summary).toBe('s'.repeat(800));
+    expect(result!.reason).toBe('r'.repeat(500));
   });
 
   it('leaves a repository notification about a password-reset change to the model', async () => {
