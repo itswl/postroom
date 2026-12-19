@@ -525,7 +525,7 @@ function unaskedLinkResult(message: MailMessage, base?: TriageResult): TriageRes
 }
 
 export function containsSensitiveContent(message: MailMessage): boolean {
-  return sensitiveKindOf(message.subject, message.body) !== undefined;
+  return sensitiveKindOf(message.subject, message.body, message) !== undefined;
 }
 
 /**
@@ -533,7 +533,7 @@ export function containsSensitiveContent(message: MailMessage): boolean {
  * plainly asked for carries its warning instead of an invitation to use it.
  */
 export function sensitiveWords(message: MailMessage, result: TriageResult): typeof SENSITIVE_WORDS[SensitiveKind] {
-  const words = SENSITIVE_WORDS[result.sensitiveKind ?? sensitiveKindOf(message.subject, message.body) ?? 'code'];
+  const words = SENSITIVE_WORDS[result.sensitiveKind ?? sensitiveKindOf(message.subject, message.body, message) ?? 'code'];
   return result.sensitiveUnasked ? { ...words, summary: UNASKED_LINK_SUMMARY, reason: UNASKED_LINK_REASON } : words;
 }
 
@@ -658,7 +658,7 @@ function requestBody(
         }
       : {}),
     emails: messages.map((m, index) => {
-      const sensitive = sensitiveKindOf(m.subject, m.body);
+      const sensitive = sensitiveKindOf(m.subject, m.body, m);
       const threadContext = threadContexts?.get(m);
       return {
         index,

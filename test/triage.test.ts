@@ -8,6 +8,7 @@ import {
   spamBonusWarning, triage, unanchoredSenderRules,
 } from '../src/services/triage.js';
 import { countIdentifiers } from '../src/services/redact.js';
+import { structureOf } from '../src/imap/message.js';
 
 const RULES: Rules = {
   alwaysImportant: ['billing@', '@bank.com'],
@@ -574,6 +575,41 @@ describe('mail that stays on this machine', () => {
     expect(bodies[0]).not.toContain('Sign in to Medium');
     // The model saw nothing to judge, so the link is still put in front of the reader.
     expect(result).toMatchObject({ importance: 'warning', sensitiveKind: 'link', decidedBy: 'llm' });
+  });
+
+  it('uses one stricter verdict for codes and links, under either setting of LLM_SKIP_SENSITIVE', async () => {
+    const structureCode = structureOf('<td style="font-size:32px;letter-spacing:6px">482913</td>');
+    const structureLink = structureOf('<a href="https://example.com/reset/abc" style="background:#4338ca;border-radius:8px;padding:12px">Reset password</a>');
+    const cases = [
+      { name: 'OTP-Token header', message: makeMessage({ subject: 'Hello', body: 'Nothing here', otpToken: '482913' }), secret: '482913', hidden: 'Nothing here', kind: 'code' },
+      { name: 'emphasized HTML code', message: makeMessage({ subject: 'Your verification code', body: 'Enter it in the app to finish.', structure: structureCode }), secret: '482913', hidden: 'Enter it in the app', kind: 'code' },
+      { name: 'button-only reset link', message: makeMessage({ subject: 'Reset your password', body: 'Open the button to set a new one.', structure: structureLink }), secret: 'https://example.com/reset/abc', hidden: 'Open the button', kind: 'link' },
+    ] as const;
+    for (const item of cases) {
+      delete process.env.LLM_SKIP_SENSITIVE;
+      const spy = vi.fn(async () => new Response('{}', { status: 200 }));
+      vi.stubGlobal('fetch', spy);
+      process.env.LLM_API_KEY = 'k';
+      const [[, local]] = await triage([item.message], RULES);
+      expect(spy, item.name).not.toHaveBeenCalled();
+      expect(local, item.name).toMatchObject({ decidedBy: 'local', sensitiveVerification: true, sensitiveKind: item.kind });
+
+      process.env.LLM_SKIP_SENSITIVE = 'false';
+      const bodies: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''));
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ results: [
+          { index: 0, importance: 'info', category: 'Security', summary: 'x', reason: 'y', deadline: '', action_required: false },
+        ] }) } }] }), { status: 200 });
+      }));
+      const [[, judged]] = await triage([item.message], RULES);
+      expect(bodies, item.name).toHaveLength(1);
+      expect(bodies[0], item.name).not.toContain(item.secret);
+      expect(bodies[0], item.name).not.toContain(item.hidden);
+      expect(bodies[0], item.name).toContain(item.kind === 'code' ? '验证码邮件（内容已隐藏）' : '登录链接邮件（内容已隐藏）');
+      expect(judged, item.name).toMatchObject({ sensitiveVerification: true, sensitiveKind: item.kind });
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps a reset link from the spam folder out of the push, with a warning', async () => {

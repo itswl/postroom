@@ -30,7 +30,7 @@
 import { createHash } from 'node:crypto';
 import { envIsTrue, envTextOpt } from '../env.js';
 import { getLogger } from '../logger.js';
-import { VERIFICATION_SUMMARY_PREFIX } from '../imap/message.js';
+import { SENSITIVE_WORDS, SIGN_IN_LINK_SUMMARY, VERIFICATION_SUMMARY_PREFIX } from '../imap/message.js';
 import {
   REJUDGED_KEY, SNOOZE_CHECKED_KEY, StateStore, type MailRow, type PushSubscriptionRow, type RowCursor,
 } from './state.js';
@@ -89,7 +89,7 @@ export interface PushNotice {
 }
 
 type Words = Record<
-  'code' | 'codeUnread' | 'mismatch' | 'critical' | 'reminder' | 'handed' | 'unknown' | 'more' | 'more1' | 'test', string
+  'code' | 'codeUnread' | 'mismatch' | 'codeRequested' | 'codeSuspicious' | 'critical' | 'reminder' | 'handed' | 'unknown' | 'more' | 'more1' | 'test', string
 >;
 
 // The dispatcher's own few words. The page's table is the browser's; these
@@ -99,6 +99,8 @@ const WORDS: Record<'en' | 'zh', Words> = {
     code: '{sender} · verification code',
     codeUnread: 'Verification email · open it for the code',
     mismatch: '⚠️ The sender does not match the service named; check before using it',
+    codeRequested: '✅ This is the code you requested; never share it.',
+    codeSuspicious: '⚠️ Suspicious source: if you did not request this code, do not use it.',
     critical: 'Critical · {sender}',
     reminder: 'Reminder: {sender}',
     handed: '{agent} · needs you · {sender}',
@@ -111,6 +113,8 @@ const WORDS: Record<'en' | 'zh', Words> = {
     code: '{sender} · 验证码',
     codeUnread: '验证码邮件 · 打开查看验证码',
     mismatch: '⚠️ 发件域名与主题提到的服务不符，使用前请核对',
+    codeRequested: '✅ 这是你请求的验证码，请勿告诉他人。',
+    codeSuspicious: '⚠️ 来源可疑：如果不是你刚刚请求的验证码，请勿使用。',
     critical: '紧急 · {sender}',
     reminder: '提醒：{sender}',
     handed: '{agent} · 需要你 · {sender}',
@@ -198,6 +202,16 @@ function isCodeRow(row: MailRow): boolean {
   return Boolean(row.verificationCode) || Boolean(row.summary?.startsWith(VERIFICATION_SUMMARY_PREFIX));
 }
 
+/** Summary prefix of a sign-in or password-reset link message, asked-for or not. */
+const SIGN_IN_LINK_PREFIX = SIGN_IN_LINK_SUMMARY.replace(/[。.]$/, '');
+
+/** Mail whose content belongs to the codes grant: a code, a sign-in link, or a credential. */
+function needsCodes(row: MailRow): boolean {
+  return isCodeRow(row)
+    || Boolean(row.summary?.startsWith(SIGN_IN_LINK_PREFIX))
+    || row.summary === SENSITIVE_WORDS.secret.summary;
+}
+
 /** A code the mail said how long it was good for, and that time is past: nothing to tell. */
 function codeExpired(row: MailRow, now: number): boolean {
   const until = Date.parse(row.codeExpiresAt ?? '');
@@ -252,9 +266,13 @@ export function wants(sub: PushSubscriptionRow, row: MailRow, now = Date.now()):
   // that time comes (see due), if the message still needs anyone by then.
   if (row.notifyAt && Date.parse(row.notifyAt) > now && !isCodeRow(row)) return false;
   if (isCodeRow(row)) return sub.codes && !codeExpired(row, now) && stillNews(row, now, CODE_FRESH_MS, CODE_MAX_LAG_MS);
+  // A sign-in link or a credential is kept from a device that did not ask for codes,
+  // the same way a verification code is: it grants access just as a code does.
+  if (needsCodes(row) && !sub.codes) return false;
   if (row.decidedBy === 'digest') return false;
   const level = row.importance;
   const asked = level === 'critical' || (sub.level === 'warning' && level === 'warning');
+  if (needsCodes(row)) return asked && !codeExpired(row, now) && stillNews(row, now, CODE_FRESH_MS, CODE_MAX_LAG_MS);
   return asked && stillNews(row, now, MAIL_FRESH_MS, MAIL_FRESH_MS);
 }
 
@@ -284,7 +302,10 @@ export function noticeFor(row: MailRow, lang: string): PushNotice {
   const words = wordsFor(lang);
   const sender = cut(row.senderName || row.sender || words.unknown, TITLE_CHARS);
   // A code that names one service and comes from another is the commonest phished code: said under the code, never instead of it.
-  const caution = row.senderMismatch ? `\n${words.mismatch}` : '';
+  // Every code carries a warning too, worded apart for a code the owner asked for and for a suspicious source.
+  const caution = row.senderMismatch
+    ? `\n${words.mismatch}\n${words.codeSuspicious}`
+    : `\n${words.codeRequested}`;
   if (row.verificationCode) {
     return {
       kind: 'code', title: groupCode(row.verificationCode), body: `${words.code.replace('{sender}', sender)}${caution}`,

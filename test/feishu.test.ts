@@ -101,9 +101,20 @@ describe('self-contained cards', () => {
     expect(cardTitle(card)).toBe('🟠 227857 验证码邮件');
     const body = cardBody(card);
     expect(body.startsWith('🔐 **验证码** 227857')).toBe(true);
+    expect(body).toContain('这是你请求的验证码');
     expect(body).not.toContain('`227857`');
     expect(body).not.toContain('收到验证码邮件。');
     expect(body).toContain('---');
+  });
+
+  it('warns when a code names a service its sender is not, apart from a requested code', () => {
+    const message = makeMessage({ subject: 'Your GitHub code', fromAddr: 'no-reply@github-login.example', body: 'Your verification code is 482913.' });
+    const result = makeResult({ importance: 'warning', sensitiveVerification: true, sensitiveKind: 'code', verificationCode: '482913' });
+    const body = cardBody(buildCard(message, result));
+    expect(body).toContain('来源可疑');
+    expect(body).toContain('发件域名');
+    expect(body).toContain('如果不是你请求的验证码，请勿使用');
+    expect(body).not.toContain('这是你请求的验证码');
   });
 
   it('asks the reader to open the message when no code was extracted', () => {

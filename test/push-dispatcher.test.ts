@@ -160,8 +160,23 @@ describe('what each device is told', () => {
     expect(w.sent).toHaveLength(1);
     expect(w.sent[0]).toMatchObject({
       endpoint: yes, ttl: 600, urgency: 'high',
-      notice: { kind: 'code', title: '482 913', body: 'GitHub · verification code', tag: 'code', url: '/?focus=code' },
+      notice: { kind: 'code', title: '482 913', tag: 'code', url: '/?focus=code' },
     });
+    expect(w.sent[0]!.notice.body).toContain('GitHub · verification code');
+    expect(w.sent[0]!.notice.body).toContain('requested');
+    dispatcher.stop();
+  });
+
+  it('keeps a sign-in link from a device that did not ask for codes', async () => {
+    const w = world();
+    w.started();
+    const yes = w.subscribe('codes-on');
+    w.subscribe('codes-off', { codes: false });
+    w.file('link', 'warning', { summary: '收到登录链接邮件。', senderName: 'Medium' });
+    const dispatcher = w.dispatcher();
+    expect(await pass(dispatcher)).toBe(1);
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0]).toMatchObject({ endpoint: yes, notice: { kind: 'mail', key: 'link' } });
     dispatcher.stop();
   });
 
@@ -232,6 +247,13 @@ describe('what each device is told', () => {
     const unread = row({ summary: '收到验证码邮件，但未能自动提取验证码。', mailDate: ago(2) });
     expect(wants(device({ codes: false }), unread, now)).toBe(false);
     expect(wants(device(), unread, now)).toBe(true);
+    // A sign-in link is kept from a device that did not ask for codes too, and is fresh for minutes only.
+    const link = row({ summary: '收到登录链接邮件。', mailDate: ago(2) });
+    expect(wants(device({ codes: false }), link, now)).toBe(false);
+    expect(wants(device(), link, now)).toBe(true);
+    expect(wants(device(), row({ summary: '收到登录链接邮件。', createdAt: ago(16) }), now)).toBe(false);
+    // An unasked link (info) is still not pushed to anyone, codes or not.
+    expect(wants(device(), row({ summary: '收到登录链接邮件（如果不是你刚刚请求的，请勿打开）。', importance: 'info', mailDate: ago(2) }), now)).toBe(false);
     // No date on the mail: the time it was filed stands in.
     expect(wants(device(), row({ mailDate: null, createdAt: ago(25 * 60) }), now)).toBe(false);
     expect(wants(device(), row({ mailDate: null, createdAt: ago(5) }), now)).toBe(true);
@@ -764,16 +786,26 @@ describe('subscriptions that stop working', () => {
 describe('the words of a notification', () => {
   it('makes a code its own title and names the sender under it', () => {
     const code = row({ verificationCode: '482913', senderName: 'GitHub', summary: '收到验证码邮件。' });
-    expect(noticeFor(code, 'en')).toMatchObject({ kind: 'code', title: '482 913', body: 'GitHub · verification code' });
-    expect(noticeFor(code, 'zh-CN')).toMatchObject({ title: '482 913', body: 'GitHub · 验证码' });
-    // A code that names one service and comes from another says so under the code.
-    expect(noticeFor(row({ ...code, sender: 'no-reply@github-login.example', senderMismatch: 'GitHub' }), 'en').body).toContain('does not match');
-    expect(noticeFor(row({ ...code, sender: 'no-reply@github-login.example', senderMismatch: 'GitHub' }), 'zh-CN').body).toContain('发件域名');
-    expect(noticeFor(row({ verificationCode: 'AB12-CD', senderName: '' , sender: 'no-reply@x.com' }), 'en'))
-      .toMatchObject({ title: 'AB12-CD', body: 'no-reply@x.com · verification code' });
+    expect(noticeFor(code, 'en')).toMatchObject({ kind: 'code', title: '482 913' });
+    expect(noticeFor(code, 'en').body).toContain('GitHub · verification code');
+    expect(noticeFor(code, 'en').body).toContain('This is the code you requested');
+    expect(noticeFor(code, 'zh-CN')).toMatchObject({ title: '482 913' });
+    expect(noticeFor(code, 'zh-CN').body).toContain('这是你请求的验证码');
+    // A code that names one service and comes from another says so under the code, as a suspicious source.
+    const phishEn = noticeFor(row({ ...code, sender: 'no-reply@github-login.example', senderMismatch: 'GitHub' }), 'en').body;
+    expect(phishEn).toContain('does not match');
+    expect(phishEn).toContain('Suspicious source');
+    expect(phishEn).not.toContain('This is the code you requested');
+    const phishZh = noticeFor(row({ ...code, sender: 'no-reply@github-login.example', senderMismatch: 'GitHub' }), 'zh-CN').body;
+    expect(phishZh).toContain('发件域名');
+    expect(phishZh).toContain('来源可疑');
+    expect(noticeFor(row({ verificationCode: 'AB12-CD', senderName: '' , sender: 'no-reply@x.com' }), 'en').title).toBe('AB12-CD');
+    expect(noticeFor(row({ verificationCode: 'AB12-CD', senderName: '' , sender: 'no-reply@x.com' }), 'en').body).toContain('no-reply@x.com · verification code');
     // The code is in the mail but was not read out of it: say so, and lead to it.
     expect(noticeFor(row({ summary: '收到验证码邮件，但未能自动提取验证码。', senderName: 'Bank' }), 'en'))
-      .toMatchObject({ kind: 'code', title: 'Bank', body: 'Verification email · open it for the code', url: '/?focus=code' });
+      .toMatchObject({ kind: 'code', title: 'Bank', url: '/?focus=code' });
+    expect(noticeFor(row({ summary: '收到验证码邮件，但未能自动提取验证码。', senderName: 'Bank' }), 'en').body)
+      .toContain('Verification email · open it for the code');
   });
 
   it('leads other mail with the sender and says what the summary says', () => {

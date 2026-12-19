@@ -71,7 +71,7 @@ function formatDate(raw: string): string {
 export function buildCard(message: MailMessage, result: TriageResult): Record<string, unknown> {
   const isDigest = Boolean(message.extra?.['digest']);
   const isSensitiveVerification = hidesContent(message, result);
-  const kind = result.sensitiveKind ?? sensitiveKindOf(message.subject, message.body) ?? 'code';
+  const kind = result.sensitiveKind ?? sensitiveKindOf(message.subject, message.body, message) ?? 'code';
   const verificationCode = isSensitiveVerification && kind === 'code'
     ? result.verificationCode ?? extractVerificationCode(message.subject, message.body)
     : undefined;
@@ -96,6 +96,8 @@ export function buildCard(message: MailMessage, result: TriageResult): Record<st
   const codePrefix = isSensitiveVerification && verificationCode ? `${verificationCode} ` : '';
   const title = `${PREFIX[result.importance] ?? ''} ${codePrefix}${subject}${spamSuffix}`.slice(0, 200);
 
+  // A code that names one service and comes from another is the commonest phished code.
+  const mismatch = isSensitiveVerification ? senderMismatch(message.subject, message.fromAddr) : undefined;
   const lines: string[] = [];
   if (isSensitiveVerification) {
     // The header already carries the code; repeating it in the body keeps it
@@ -111,12 +113,17 @@ export function buildCard(message: MailMessage, result: TriageResult): Record<st
             ? `🔐 **验证码** ${verificationCode}`
             : '未能自动提取验证码，请打开原邮件查看。',
     );
+    if (kind === 'code') {
+      if (mismatch) {
+        lines.push(`⚠️ 来源可疑：主题提到 ${esc(mismatch)}，但发件域名是 ${esc(message.fromAddr.split('@')[1] ?? message.fromAddr)}，使用前请核对。如果不是你请求的验证码，请勿使用。`);
+      } else {
+        lines.push('✅ 这是你请求的验证码，请勿告诉他人。');
+      }
+    }
   } else {
     lines.push(esc(headline(result)));
   }
-  // A code that names one service and comes from another is the commonest phished code.
-  const mismatch = isSensitiveVerification ? senderMismatch(message.subject, message.fromAddr) : undefined;
-  if (mismatch) lines.push(`⚠️ 主题提到 ${esc(mismatch)}，但发件域名是 ${esc(message.fromAddr.split('@')[1] ?? message.fromAddr)}，使用前请核对。`);
+  if (mismatch && kind !== 'code') lines.push(`⚠️ 主题提到 ${esc(mismatch)}，但发件域名是 ${esc(message.fromAddr.split('@')[1] ?? message.fromAddr)}，使用前请核对。`);
   if (result.deadline) lines.push(`\n⏰ **Deadline** ${esc(result.deadline)}`);
   if (lines.length > 0) lines.push('');
   lines.push(

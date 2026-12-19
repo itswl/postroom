@@ -510,6 +510,12 @@ describe('recognise, with why', () => {
 
   it('takes the code from the OTP-Token header above all', () => {
     expect(recognise('Hello', 'Nothing here', { otpToken: ' 482913 ' })).toMatchObject({ kind: 'code', code: '482913', evidence: [{ rule: 'otpToken' }] });
+    expect(sensitiveKindOf('Hello', 'Nothing here', { otpToken: ' 482913 ' })).toBe('code');
+  });
+
+  it('gives the same verdict for a subject only the fallback recognises', () => {
+    expect(sensitiveKindOf('Your Uber code: 4829', 'Use it soon.')).toBe('code');
+    expect(recognise('Your Uber code: 4829', 'Use it soon.')).toMatchObject({ kind: 'code', code: '4829' });
   });
 
   it('falls back on how the HTML sets the code apart, once the words have made it a code mail', () => {

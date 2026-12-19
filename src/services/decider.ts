@@ -252,7 +252,7 @@ function decisionState(message: MailMessage, rules: Rules): Record<string, unkno
   const bodyChars = intEnv('LLM_BODY_CHARS', 1200, 0);
   const redact = envFlag('LLM_REDACT_PII', true);
   const safe = (value: string): string => (redact ? redactForLlm(value) : value);
-  const kind = sensitiveKindOf(message.subject, message.body);
+  const kind = sensitiveKindOf(message.subject, message.body, message);
   const hidden = kind ? SENSITIVE_WORDS[kind].hidden : undefined;
   return {
     user_context: safe(rules.context) || '(no additional user context)',

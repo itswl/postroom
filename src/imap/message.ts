@@ -765,13 +765,20 @@ export function senderMismatch(subject: string, fromAddr: string): string | unde
  * score; then, on mail already known to carry a code or a link whose words
  * were lacking, how the HTML sets it apart.
  */
-export function recognise(subject: string, body: string, extra: { otpToken?: string; structure?: MessageStructure } = {}): Recognition {
+export interface SensitiveExtra {
+  otpToken?: string | undefined;
+  structure?: MessageStructure | undefined;
+}
+
+export function recognise(subject: string, body: string, extra: SensitiveExtra = {}): Recognition {
   const token = codeOfOtpToken(extra.otpToken);
   if (token) return { kind: 'code', code: token, evidence: [{ rule: 'otpToken', detail: token }] };
   const gate = gateEvidence(subject, body);
-  if (gate.length) {
+  const subjectFallback = gate.length === 0 && subjectLooksLikeCodeMail(subject);
+  if (gate.length || subjectFallback) {
     const found = extractVerificationCodeExplained(subject, body);
-    const evidence = [...gate, ...found.evidence];
+    const opened: Evidence[] = gate.length ? gate : [{ rule: 'subjectWithCode', detail: subject.trim().slice(0, 80) }];
+    const evidence = [...opened, ...found.evidence];
     const expiresIn = codeLifetime(subject, body);
     const lifetime = expiresIn ? { expiresIn } : {};
     if (found.code) return { kind: 'code', code: found.code, evidence, ...lifetime };
@@ -790,9 +797,12 @@ export function recognise(subject: string, body: string, extra: { otpToken?: str
   return { kind: undefined, evidence: link.length ? link : [NOTHING] };
 }
 
-export function sensitiveKindOf(subject: string, body: string): SensitiveKind | undefined {
-  if (containsSensitiveVerificationContent(subject, body) || subjectLooksLikeCodeMail(subject)) return 'code';
+export function sensitiveKindOf(subject: string, body: string, extra: SensitiveExtra = {}): SensitiveKind | undefined {
+  if (codeOfOtpToken(extra.otpToken)) return 'code';
+  if (containsSensitiveVerificationContent(subject, body)) return 'code';
   if (containsSignInLink(subject, body)) return 'link';
+  const button = extra.structure?.primaryButton;
+  if (button && linkEvidence(subject, body).some((entry) => entry.rule === 'linkSubject')) return 'link';
   if (secretMailEnabled() && containsCredentialMaterial(subject, body)) return 'secret';
   return undefined;
 }
@@ -880,7 +890,7 @@ export function gateEvidence(subject: string, body: string): Evidence[] {
 }
 
 export function containsSensitiveVerificationContent(subject: string, body: string): boolean {
-  return gateEvidence(subject, body).length > 0;
+  return gateEvidence(subject, body).length > 0 || subjectLooksLikeCodeMail(subject);
 }
 
 /**
@@ -1097,8 +1107,10 @@ export function extractVerificationCode(subject: string, body: string): string |
   return extractVerificationCodeExplained(subject, body).code;
 }
 
-export function isSensitiveVerificationMessage(message: Pick<MailMessage, 'subject' | 'body'>): boolean {
-  return sensitiveKindOf(message.subject, message.body) !== undefined;
+export function isSensitiveVerificationMessage(
+  message: Pick<MailMessage, 'subject' | 'body'> & Partial<Pick<MailMessage, 'otpToken' | 'structure'>>,
+): boolean {
+  return sensitiveKindOf(message.subject, message.body, message) !== undefined;
 }
 
 // ---- Reading markup in one pass ----
@@ -1408,7 +1420,7 @@ export function htmlToText(html: string): string {
 }
 
 export function snippet(message: MailMessage): string {
-  const kind = sensitiveKindOf(message.subject, message.body);
+  const kind = sensitiveKindOf(message.subject, message.body, message);
   if (kind) return SENSITIVE_WORDS[kind].snippet;
   return message.body.slice(0, SNIPPET_CHARS);
 }

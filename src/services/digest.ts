@@ -140,7 +140,7 @@ export interface DigestItem {
 }
 
 export function toDigestItem(message: MailMessage, result: TriageResult): DigestItem {
-  const kind = result.sensitiveKind ?? sensitiveKindOf(message.subject, message.body);
+  const kind = result.sensitiveKind ?? sensitiveKindOf(message.subject, message.body, message);
   const sensitiveVerification = Boolean(result.sensitiveVerification || kind);
   const words = sensitiveWords(message, result);
   return {
