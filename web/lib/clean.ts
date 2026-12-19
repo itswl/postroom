@@ -44,8 +44,10 @@ export function cssUnescape(css: string): string {
   });
 }
 
-// A name as CSS writes it, escapes and all, right before a parenthesis.
-const CSS_CALL = /((?:[a-z0-9_-]|\\[0-9a-f]{1,6}[ \t\n\r\f]?|\\[^\n\r\f0-9a-f])+)\(/gi;
+// A name as CSS writes it, escapes and all, right before a parenthesis. The lookbehind keeps the pattern from
+// trying every position inside one long name (a selector, an unclosed value) and backtracking the whole run each
+// time, which was quadratic: a 60,000-character value froze the reader for more than twenty seconds.
+const CSS_CALL = /(?<![a-z0-9_-])((?:[a-z0-9_-]|\\[0-9a-f]{1,6}[ \t\n\r\f]?|\\[^\n\r\f0-9a-f])+)\(/gi;
 
 // Each call of one of these CSS functions, found by its name as the browser
 // reads it (u\72l is url), with what is between its parentheses (quotes and
@@ -392,6 +394,12 @@ export function fillFrame(frame: HTMLIFrameElement, html: string, state: FrameSt
       line: token('--line-strong'), muted: token('--ink-3'), warn: token('--warn'), pad: '0',
     };
   doc.head.replaceChildren();
+  // The frame's own no-referrer rule goes with the rest of the head, and an iframe's referrerpolicy covers
+  // fetching the frame, not the pictures its CSS fetches: the meta is put back.
+  const referrer = doc.createElement('meta');
+  referrer.setAttribute('name', 'referrer');
+  referrer.setAttribute('content', 'no-referrer');
+  doc.head.appendChild(referrer);
   const base = doc.createElement('style');
   base.textContent = frameCss(look);
   doc.head.appendChild(base);

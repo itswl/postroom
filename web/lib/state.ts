@@ -141,8 +141,10 @@ export function refreshOverview(): Promise<void> {
       offline.value = false;
       overviewError.value = null;
       // Kept for the next opening, which paints it before the network answers. Counts and the queue's
-      // one-line summaries; never a code, and never the text of a message.
-      writeStore('ms-overview', { ...next, codes: [], waiting: [] });
+      // one-line summaries; never a code, and never the text of a message. A code mail put off comes back into
+      // the queue when its time does, code and all: the code is taken out of the row as it is kept.
+      const queue = next.queue.map(({ verificationCode: _code, codeExpiresAt: _expires, ...row }) => row);
+      writeStore('ms-overview', { ...next, queue, codes: [], waiting: [] });
       setBadge(next.needsYou + next.proposals);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'OFFLINE') offline.value = true;

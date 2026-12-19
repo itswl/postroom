@@ -57,8 +57,10 @@ export function Sheet(props: {
   useEffect(() => {
     if (!props.open) return undefined;
     const before = document.activeElement as HTMLElement | null;
-    // The first thing to type into, or the sheet itself, so a keyboard is inside it from the start.
-    const first = box.current?.querySelector<HTMLElement>('[data-autofocus], input:not([type=hidden]), textarea, select');
+    // The first thing to type into, or the sheet itself, so a keyboard is inside it from the start. A field
+    // marked data-autofocus comes first, wherever it stands in the sheet (a reply opens on its text, not on To).
+    const first = box.current?.querySelector<HTMLElement>('[data-autofocus]')
+      ?? box.current?.querySelector<HTMLElement>('input:not([type=hidden]), textarea, select');
     (first ?? box.current)?.focus({ preventScroll: true });
     // Tab stays inside while the sheet is open (Esc closing is useLayer's, whatever sheet is on top):
     // from the last control it wraps to the first, and from the first back to the last.

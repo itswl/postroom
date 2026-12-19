@@ -579,6 +579,18 @@ describe('remote-image sender memory', () => {
   });
 });
 
+describe('a long run of identifier characters in CSS', () => {
+  it('is read in linear time, in a style value or a selector, and the message still shows', () => {
+    // A 60,000-character unclosed value blocked the reader for more than twenty seconds: the pattern tried every
+    // position inside the run and backtracked the whole of it each time.
+    const long = 'a'.repeat(60_000);
+    const started = Date.now();
+    const result = clean(`<style>p{color:${long}}</style><p style="color:${long}">Text</p>`);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(htmlOf(result)).toContain('Text');
+  });
+});
+
 describe('fillFrame', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -607,6 +619,8 @@ describe('fillFrame', () => {
     const mark = doc.querySelector('[data-ms-goes]');
     expect(mark?.getAttribute('style')).toContain('!important');
     expect(doc.head.textContent).toContain('color-scheme');
+    // The no-referrer meta is put back after the head is cleared: CSS pictures do not carry the iframe's policy.
+    expect(doc.head.querySelector('meta[name="referrer"]')?.getAttribute('content')).toBe('no-referrer');
     expect(doc.head.textContent).toContain('p{color:#111}');
     // Stop the sizing timers fillFrame started.
     releaseFrame(state);

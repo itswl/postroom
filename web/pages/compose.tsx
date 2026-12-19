@@ -20,7 +20,7 @@ import { Confirm, Sheet, Switch } from '../ui/kit.tsx';
 
 interface Kept { to: string; cc: string; bcc: string; subject: string; text: string; from: string }
 interface File64 { name: string; type: string; size: number; data: string }
-interface Original { partId: string; filename: string; inline?: boolean; sizeBytes?: number }
+interface Original { partId: string; filename: string; inline?: boolean; size?: number | null }
 interface Contact { address: string; name: string }
 
 const ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
@@ -197,7 +197,7 @@ export function Compose(props: { start: ComposeStart; onClose: () => void }): JS
 
   const dirty = Boolean(text.trim() || files.length || (start.mode === 'new' && (to || subject)));
   const total = files.reduce((sum, file) => sum + file.size, 0) + askedFiles.reduce((sum, file) => sum + (file.size ?? 0), 0)
-    + originals.filter((item) => chosen.includes(item.partId)).reduce((sum, item) => sum + (item.sizeBytes ?? 0), 0);
+    + originals.filter((item) => chosen.includes(item.partId)).reduce((sum, item) => sum + (item.size ?? 0), 0);
 
   const addFiles = async (picked: FileList | File[] | null): Promise<void> => {
     if (!picked) return;
@@ -356,7 +356,7 @@ export function Compose(props: { start: ComposeStart; onClose: () => void }): JS
               {originals.map((item) => (
                 <label class="filechip" key={item.partId} style={chosen.includes(item.partId) ? undefined : 'opacity:.55'}>
                   <input type="checkbox" checked={chosen.includes(item.partId)} onChange={() => setChosen(chosen.includes(item.partId) ? chosen.filter((part) => part !== item.partId) : [...chosen, item.partId])} />
-                  <span class="clip">{item.filename}</span><span class="ink-3">{bytes(item.sizeBytes)}</span>
+                  <span class="clip">{item.filename}</span>{item.size != null && <span class="ink-3">{bytes(item.size)}</span>}
                 </label>
               ))}
               {askedFiles.map((file) => (
