@@ -1,6 +1,6 @@
 # Deployment and operations
 
-This page describes installing and running postroom. Nothing is configured in a file: the server starts with a setup page, and every setting is made in the page and kept in its database. A deployment of 0.1 configured with a `.env` file is not migrated; start it with empty volumes and set it up in the browser. An upgrade from 0.2 or 0.3 keeps everything (see [Upgrading](#upgrading)).
+This page describes installing and running postroom. Nothing is configured in a file: the server starts with a setup page, and every setting is made in the page and kept in its database. A deployment of 0.1 configured with a `.env` file is not migrated; start it with empty volumes and set it up in the browser. An upgrade from an earlier 0.1.x release keeps everything (see [Upgrading](#upgrading)).
 
 - [Docker](#docker)
 - [First start](#first-start)

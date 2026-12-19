@@ -61,7 +61,7 @@ docker compose exec postroom node dist/src/main.js agent hermes            # mak
 docker compose exec postroom node dist/src/main.js agent hermes --revoke   # its token stops working
 ```
 
-Then move each of its grants on its page, and write under **Instructions for agents** what you want of them, in your own words: every agent reads it first. Upgrading from 0.3, the read, write and admin tokens become the agents `reader`, `operator` and `admin`, and go on working. See [Agents](docs/agent-model.md).
+Then move each of its grants on its page, and write under **Instructions for agents** what you want of them, in your own words: every agent reads it first. Upgrading from an earlier 0.1.x release, the read, write and admin tokens become the agents `reader`, `operator` and `admin`, and go on working. See [Agents](docs/agent-model.md).
 
 ## The page
 
