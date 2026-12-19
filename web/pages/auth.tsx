@@ -9,7 +9,7 @@ import { ApiError, auth } from '../lib/api.ts';
 import { lang, setLang, t } from '../lib/i18n.ts';
 import { boot, start } from '../lib/state.ts';
 
-const PASSWORD_MIN = 10;
+const PASSWORD_MIN = 12;
 
 function Frame(props: { title: string; intro: string; children: JSX.Element | JSX.Element[] }): JSX.Element {
   return (

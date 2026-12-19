@@ -25,7 +25,9 @@ LANG_SWITCH = {
     Path("README.md"): ("README.zh-CN.html", "中文"),
     Path("README.zh-CN.md"): ("index.html", "English"),
 }
-MD_EXTENSIONS = ["tables", "fenced_code"]
+# "toc" gives every heading an id, as GitHub does: without it an anchor link (#commands, a table of
+# contents) points at nothing on the Pages site, where every such link in the documents lives too.
+MD_EXTENSIONS = ["tables", "fenced_code", "toc"]
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico"}
 
 CSS = """
@@ -124,7 +126,9 @@ def convert(rel: Path, text: str, html_set: set[Path]) -> tuple[str, list[Path]]
         if t in html_set:
             href = rel_to_root(rel, out_rel(t).as_posix())
             return f'{attr}="{href}{anchor}"'
-        if t.suffix == ".md":
+        # A page outside the converted set is copied in as it is, and the link kept. Not one under a
+        # dot-directory (.agents/): GitHub Pages serves nothing from there, so that goes to its blob.
+        if t.suffix == ".md" and not any(part.startswith(".") for part in t.parts):
             raw.append(t)
             return m.group(0)
         if t.suffix.lower() in IMG_EXTS:

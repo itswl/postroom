@@ -6,7 +6,7 @@ postroom 统一监控你的所有 IMAP 邮箱，包括垃圾箱。它用你自�
 
 > postroom 会读取你的邮件，你发出令牌的每个智能体也会。智能体只能在你授权的范围内处理邮件，无法改动自己的授权，做的每件事都会连同它的理由记在它的名下。分类可能出错，智能体也可能出错，请继续以邮箱服务商那里的邮件为准。
 
-English: [README.md](README.md)。详细文档在 [docs/](docs/) 目录，只有英文版。
+English: [README.md](README.md)。详细文档在 [docs/](https://github.com/itswl/postroom/tree/main/docs) 目录，只有英文版。
 
 ## 主要功能
 

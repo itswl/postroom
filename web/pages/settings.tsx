@@ -707,11 +707,11 @@ function PasswordPage(): JSX.Element {
         <label class="field"><span class="field-label">{t('pw.current')}</span><input class="input" type="password" autocomplete="current-password" value={current} onInput={(event) => setCurrent((event.target as HTMLInputElement).value)} /></label>
         <label class="field">
           <span class="field-label">{t('pw.new')}</span>
-          <input class="input" type="password" autocomplete="new-password" minLength={10} value={next} onInput={(event) => setNext((event.target as HTMLInputElement).value)} />
+          <input class="input" type="password" autocomplete="new-password" minLength={12} value={next} onInput={(event) => setNext((event.target as HTMLInputElement).value)} />
           {problem && <span class="field-error" role="alert">{problem}</span>}
         </label>
         <Do
-          class="btn primary" disabled={!current || next.length < 10}
+          class="btn primary" disabled={!current || next.length < 12}
           onDo={async () => {
             setProblem('');
             try {
@@ -720,7 +720,7 @@ function PasswordPage(): JSX.Element {
               toast(t('pw.changed'), { ms: 5000 });
             } catch (error) {
               const failure = error as ApiError;
-              setProblem(failure.status === 401 ? t('pw.wrong') : failure.code === 'too_short' ? t('pw.short', { n: 10 }) : failure.message);
+              setProblem(failure.status === 401 ? t('pw.wrong') : failure.code === 'too_short' ? t('pw.short', { n: 12 }) : failure.message);
             }
           }}
         ><span>{t('pw.change')}</span></Do>

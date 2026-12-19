@@ -19,7 +19,7 @@ This page describes installing and running postroom. Nothing is configured in a 
 
 ## Docker
 
-The repository's [`docker-compose.yml`](../../../raw/main/docker-compose.yml) runs the published image, and it is the only file needed: download it into a directory named `postroom` ([Quick start](../README.md#quick-start) has the command) and run Compose there, without cloning the repository. The directory's name becomes the volumes' prefix, as in [Backups](#backups-and-the-encryption-key). The application reads no `.env` file and needs nothing edited before the first start; Compose itself does interpolate one variable from the environment or a `.env` file beside the compose file, `TRUSTED_PROXY` (default `false`), which only matters behind an HTTPS reverse proxy — see [Reaching it from another computer](#reaching-it-from-another-computer):
+The repository's [`docker-compose.yml`](../../../raw/main/docker-compose.yml) runs the published image, and it is the only file needed: download it into a directory named `postroom` ([Quick start](../README.md#quick-start) has the command) and run Compose there, without cloning the repository. The compose file names the project `postroom`, so the volumes are `postroom_postroom-data` and `postroom-secrets` wherever the file is kept, as in [Backups](#backups-and-the-encryption-key). The application reads no `.env` file and needs nothing edited before the first start; Compose itself does interpolate one variable from the environment or a `.env` file beside the compose file, `TRUSTED_PROXY` (default `false`), which only matters behind an HTTPS reverse proxy — see [Reaching it from another computer](#reaching-it-from-another-computer):
 
 ```bash
 docker compose up -d
@@ -58,14 +58,14 @@ On a remote server, run the `ssh` line on your own computer, with your login and
 
 Until the code is used, every start prints a new one and the previous one stops working. A code lost with the log is therefore not a dead end: `docker compose restart postroom` prints a fresh one.
 
-The page opens on **Make this postroom yours**. Enter the code, choose an administrator password of at least 10 characters, and press **Claim this server**. The code is then spent, and the browser is signed in.
+The page opens on **Make this postroom yours**. Enter the code, choose an administrator password of at least 12 characters, and press **Claim this server**. The code is then spent, and the browser is signed in.
 
 ## Setup
 
 The page is then the setup, **Set postroom up**: three steps, and only the first is required.
 
 1. **Add a mailbox.** At least one that is ready: a password mailbox with its app password (**Test connection** signs in once and says how many folders it has), or a Gmail or Outlook mailbox signed in with OAuth (see [Gmail and Outlook sign-in](#gmail-and-outlook-sign-in)). The fields are described in [Configuration](configuration.md#mailboxes-and-folders).
-2. **Choose a model.** Settings → AI model: a provider, a model and an API key; **Ask the model once** tries the values as typed. Without a model, mail is judged by your rules and keywords. See [Triage](triage.md#the-llm).
+2. **Choose a model.** Settings → AI model: the endpoint address (left empty for DeepSeek), a model and an API key; **Ask the model once** tries the values as typed. Without a model, mail is judged by your rules and keywords. See [Triage](triage.md#the-llm).
 3. **Where to be told.** Settings → Notifications: a Feishu or Lark bot, a webhook of your own, or both; **Send a test notification** sends one with the values as typed. See [Configuration](configuration.md#outputs). The page can notify your phone by itself as well, once it runs (Settings → This device).
 
 **Start postroom** restarts the service into monitoring, the first check of your mailboxes begins, and the page opens on the inbox.
@@ -133,7 +133,7 @@ server {
 With the proxy in place:
 
 - Set `TRUSTED_PROXY=true` in the environment — in the compose file that is the `TRUSTED_PROXY` interpolation shown there (a shell variable or a `.env` beside the compose file), for a bare-metal install the service's environment. Without it, `X-Forwarded-*` headers are not trusted at all: the forwarded protocol is ignored, so the HTTPS gate above refuses requests that arrive through the proxy. Turn it on only when postroom is reachable solely through that proxy (as it is with the compose file's loopback-only port) **and** the proxy strips or rewrites any `X-Forwarded-*` headers a client sends itself; if a client could set those headers directly, it could forge both the protocol and the client address they carry. It also makes the rate limits and the audit count each visitor rather than the proxy.
-- Cookies are marked `Secure` automatically when a request comes over HTTPS. Settings → Access → More options → **Secure cookies** can make that Always or Never instead of Automatic.
+- Cookies are marked `Secure` automatically when a request comes over HTTPS. Settings → Access → **Secure cookies** can make that Always or Never instead of Automatic.
 - Browser notifications and installing the page as an app need HTTPS, or a localhost address.
 
 Agents then reach `https://mail.example.com/mcp` and the operations under `https://mail.example.com/v1/`; see [Connecting it](agent-model.md#connecting-it).
@@ -247,7 +247,7 @@ docker run --rm -v postroom_postroom-data:/data -v postroom_postroom-secrets:/se
 docker compose start postroom
 ```
 
-Compose prefixes the volume names with the project name, by default the name of the directory holding `docker-compose.yml`; `docker volume ls` shows them.
+The compose file names the project `postroom`, whatever the directory is called, so the volumes are `postroom_postroom-data` and `postroom-secrets`; `docker volume ls` shows them.
 
 If the key is missing while the database holds encrypted settings, or a different key is present, postroom refuses to start and the log says that the stored settings cannot be read. It never makes a new key over existing data, which would destroy every stored credential. Restore the key from the backup of `postroom-secrets`. To start over instead, remove both volumes:
 
@@ -306,7 +306,7 @@ docker compose exec postroom node dist/src/main.js --check
 | Flag | Does |
 |---|---|
 | `--reset-admin` | Clears the administrator password and every browser session, and prints a new one-time setup code. |
-| `--check` | Reports on the stored configuration: each mailbox and whether it is signed in, the outputs, the model, the thresholds and the schedule. Exits with status `1` when a mailbox waits for sign-in. |
+| `--check` | Reports on the stored configuration: each mailbox and whether it is signed in, the outputs, the model, the thresholds and the schedule. Exits with status `1` when an enabled mailbox is not ready (waiting for sign-in, without a credential, or with settings incomplete), or when the stored configuration cannot be loaded. |
 | `--healthcheck` | Asks the running service's `/healthz`; what the image's healthcheck runs. |
 | `--once` | Polls once and exits, with status `2` if a mailbox could not be read. |
 | `--dry-run` | Logs notifications instead of sending them, and sends no mail. With `--once`, for trying things by hand. |

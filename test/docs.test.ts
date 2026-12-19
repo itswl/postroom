@@ -8,6 +8,7 @@ import { CATCH_UP, REVIEW_TRIAGE, WHY_NOT_NOTIFIED, WORK_THE_QUEUE } from '../sr
 import { STANDING } from '../src/ops/standing.js';
 import { SETTING_FIELDS } from '../src/settings-catalog.js';
 import { attachmentLimitBytes } from '../src/smtp.js';
+import { ADMIN_PASSWORD_MIN } from '../src/services/settings-store.js';
 
 /**
  * What the documents promise, held to what the code does.
@@ -23,6 +24,22 @@ const read = (path: string): string => readFileSync(new URL(`../${path}`, import
 
 /** Text as a reader takes it in: comment markers and line breaks gone, one space between words. */
 const prose = (text: string): string => text.replace(/^[ \t]*(?:#|\*|\/\*\*|\*\/)[ \t]?/gm, '').replace(/\s+/g, ' ');
+
+describe('the administrator credential', () => {
+  it('is asked for by the page, and spoken of by the documents, at the length the server accepts', () => {
+    // The server's word is the one that counts (services/settings-store.ts). The page once let ten characters
+    // through its form for the server to refuse twelve-or-nothing, and the documents repeated the page.
+    const minimum = String(ADMIN_PASSWORD_MIN);
+    expect(read('web/pages/auth.tsx')).toContain(`const PASSWORD_MIN = ${minimum};`);
+    const change = read('web/pages/settings.tsx');
+    expect(change).toContain(`minLength={${minimum}}`);
+    expect(change).toContain(`next.length < ${minimum}`);
+    expect(change).toContain(`t('pw.short', { n: ${minimum} })`);
+    for (const path of ['docs/deployment.md', 'docs/web-view.md']) {
+      expect(prose(read(path)), path).toMatch(new RegExp(`administrator \\w+ of at least ${minimum} characters`));
+    }
+  });
+});
 
 describe('the size of a letter', () => {
   /** What a file says providers take, held to the default limit's files in base64, as the message travels. */

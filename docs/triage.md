@@ -31,7 +31,7 @@ Both steps give the whole text back when they would leave nothing, and the signa
 
 ## The LLM
 
-In Settings → AI model, enter the **Endpoint address**, the **API key** and the **Model**; **Test** sends one short request with the values as typed. Any OpenAI-compatible endpoint works, a gateway or a self-hosted one included: postroom posts to `<address>/chat/completions`, and an address, a key and a model are the whole of the configuration — there is no provider to choose. Without an API key, mail is judged by your rules and keywords only.
+In Settings → AI model, enter the **Endpoint address**, the **API key** and the **Model**; **Ask the model once** sends one short request with the values as typed. Any OpenAI-compatible endpoint works, a gateway or a self-hosted one included: postroom posts to `<address>/chat/completions`, and an address, a key and a model are the whole of the configuration — there is no provider to choose. Without an API key, mail is judged by your rules and keywords only.
 
 The LLM integration is OpenAI-compatible: postroom posts to `<endpoint>/chat/completions` with `model`, `messages`, and (when enabled) `response_format: {"type":"json_object"}`. The response must provide JSON in `choices[0].message.content` with one result per input index. Turn off More options → **Ask for JSON output** (`LLM_JSON_MODE`) for providers that reject `response_format`; postroom also retries once without it when the rejection is explicit.
 

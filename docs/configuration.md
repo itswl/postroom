@@ -121,7 +121,7 @@ Settings → Notifications. External outputs are optional and can be used togeth
 - **Feishu or Lark**: **Feishu / Lark bot webhook** is a custom bot's webhook (in the group: Group settings → Bots → Add bot → Custom bot). **Feishu signing secret** is needed only when the bot verifies signatures. **Feishu receives** (`FEISHU_MIN_IMPORTANCE`) raises the bar for Feishu alone.
 - **Webhook**: **Webhook address** is the complete endpoint each push is posted to as JSON. **Webhook token**, when set, is sent as a `token` header. **Webhook receives** (`WEBHOOK_MIN_IMPORTANCE`) raises the bar for the webhook alone, as **Feishu receives** does for Feishu; the rest waits for the digest.
 
-**Send a test** sends a test notification with the values as typed, before they are saved.
+**Send a test notification** sends one with the values as typed, before they are saved.
 
 A verification code appears in the Feishu card itself. The webhook payload only says that one arrived; see [Triage](triage.md#verification-codes-and-sign-in-links).
 
