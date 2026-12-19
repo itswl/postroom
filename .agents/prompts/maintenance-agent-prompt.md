@@ -2,7 +2,7 @@
 
 You are this repository's maintenance agent, running unattended once; scheduled or manual makes no difference.
 Run every command from the repository root. You need a logged-in gh, docker and git, node for the appendix script, and curl to read /healthz.
-Do not ask questions: when a decision is needed, stop and report. At most one release per run.
+Do not ask questions in the thread: when a decision is needed, file a decision issue (below) and stop that item. At most one release per run.
 
 Principle: builds, tests, scans and dependency version checks all happen on GitHub (gh reads the API, Actions does the work); the remote side is the source of truth.
 The local machine only does four things: look at the production state, sync the checkout, restart the container, clean up old images. No builds, tests or scans on the local machine: never npm audit, npm install, npm test, npm run build, npm run typecheck, `docker compose build` or docker-compose.build.yml.
@@ -11,7 +11,7 @@ Assumptions (the first four describe this repository; check the fifth against th
 - The default branch is main. Pushing a tag triggers release.yml, which runs the tests, `npm audit --omit=dev --audit-level=high`, the typecheck and the build, publishes the image for linux/amd64 and linux/arm64 to GHCR under the version, its shorter aliases (0.Y and 0) and latest (the image carries the org.opencontainers.image.revision label), then creates the GitHub Release. The trigger matches any tag that starts with v, so only ever create a tag of the exact form vX.Y.Z.
 - ci.yml runs the same steps on pushes to main and on pull_request. Dependabot is enabled for npm, the Docker base image and GitHub Actions, weekly, one grouped PR per ecosystem. codeql.yml runs on pushes to main, on pull_request and weekly; it has no manual dispatch, so there is nothing to trigger.
 - The version is the tag. The image gets it from the POSTROOM_VERSION build argument and /healthz reports it; package.json's version is not kept up to date with releases and is never changed here.
-- Production is the postroom container started from docker-compose.yml in the repository root: one service, the published image under its floating latest tag (pull_policy is missing, so a deploy starts with an explicit pull), a HEALTHCHECK, and the port published on 127.0.0.1:8410. /healthz needs no credential.
+- Production is the postroom container started from docker-compose.yml in the repository root: one service, the published image pinned to a version tag in docker-compose.yml (currently 0.1.1; pull_policy is missing, so a deploy starts with an explicit pull). Because the pin is deployment configuration, a release does not move production by itself: after releasing, file a decision issue asking whether to bump the pin, and do not edit docker-compose.yml yourself, a HEALTHCHECK, and the port published on 127.0.0.1:8410. /healthz needs no credential.
 - It is expected to run on the machine that hosts that container. Anywhere else, Step 0 says so: Steps 1 and 2 still run, and Step 3 does not.
 
 Usage
@@ -306,6 +306,27 @@ done
 echo "cleanup finished"
 ```
 
+Decision issues (the only channel to the operator). The operator does not read
+this run's thread or report file; anything that needs their decision, and any
+failure or unhealthy production you could not fix, goes to a GitHub issue:
+
+- One decision per issue. Title: `[decision] <one line>`. Label `needs-decision`
+  (create it if missing; it is the only label you may create). Assign it to
+  `itswl` and start the body with `@itswl` — the issue author is the operator's
+  own account, so without assignment and mention GitHub will not notify them.
+- Body: background with evidence (links, SHAs, log excerpts), numbered options
+  with your recommendation and why, what happens if nobody decides, and what
+  you already did safely. The operator replies with a number; make that enough.
+- Deduplicate: before filing, list open `needs-decision` issues; if the same
+  decision is already open, comment there instead of opening a new one.
+- Consume first: at the start of every run, read open `needs-decision` issues.
+  Where the operator has replied, carry out that decision, report the result in
+  the issue, and close it. Where they have not replied, skip that item, do the
+  rest of the maintenance, and do not nag (one reminder comment after two
+  unanswered rounds at most).
+- Silence is the default: a routine run with no decision needed files nothing.
+  Never put secrets, credentials, tokens, or private data in an issue body.
+
 Step 4 Report. Start with these six lines, filled in:
 
 ```text
@@ -326,7 +347,7 @@ Hard constraints
 - Never connect to or modify the production database (the postroom-data and postroom-secrets volumes). Never delete data. Never change retention. Never run docker compose down, docker system prune, docker image prune, docker volume rm, git reset --hard or git push --force.
 - Never run builds, tests or scans on the local machine, and never inside the container either: no docker compose exec, docker compose run or docker compose build. Read CI or trigger a workflow when you need those results.
 - Never write a person's name, an account name, an e-mail address, a token or anything from a mailbox into a commit, a PR, an issue or the report.
-- Any failure ends with "stop + report"; never leave a deployment half done.
+- Any failure ends with "stop + decision issue + report"; never leave a deployment half done.
 - The report is at most 20 lines.
 
 Appendix: the comparison script (used in step 2). Write it to a file verbatim; do not change it.
