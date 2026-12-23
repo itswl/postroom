@@ -4,7 +4,7 @@
 # Run the build stage on the builder architecture (--platform=$BUILDPLATFORM).
 # This avoids QEMU SIGILL failures during cross-architecture npm installs.
 # Runtime dependencies are pure JavaScript, so copying them across architectures is safe.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
 
 COPY package*.json tsconfig.json ./
@@ -26,7 +26,7 @@ RUN find dist -name '*.js.map' -delete
 RUN npm prune --omit=dev && npm cache clean --force
 
 # ---- Runtime ----
-FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 ARG POSTROOM_VERSION=dev
 # node:sqlite is still experimental and would print a warning on every start.
 # Everything else is configured in the web view and stored in the volumes below.
