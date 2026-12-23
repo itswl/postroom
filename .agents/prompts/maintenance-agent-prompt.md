@@ -77,6 +77,7 @@ Dependabot PRs (judge and merge one at a time):
 - `gh api repos/{owner}/{repo}/pulls/$N --jq '.user.login=="dependabot[bot]"'` prints true, the PR is not a draft, and its base is the default branch (baseRefName from Step 1).
 - The changed files are only package.json and package-lock.json (changedFiles equals the number of entries in files). Anything else means skip, report, and file a decision issue (below): the Dockerfile (the node base image) and the GitHub Actions updates among them, because the PR checks never build the image and a workflow change is first exercised when it runs. To allow another ecosystem in your repository, name the permitted files and the way to judge the bump level right here.
 - Every version change in the lockfile is a patch or minor bump. Any major change means skip. Do not inspect the diff locally: fetch package-lock.json from the base and head commits on GitHub and compare them. Each block is one && chain: when any step fails, nothing after it runs.
+  > Transitive-only exception: a 0.x minor bump of a package that is dev-only (`dev: true` in the lockfile) and does not appear in package.json may be accepted when every direct package.json change and every other lockfile change is patch or minor; list the package and its parents in the report.
 
 ```sh
 N=0                    # replace with the PR number to judge
