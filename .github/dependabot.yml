@@ -10,8 +10,21 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
     groups:
+      # 0.x minor bumps count as major to the maintenance agent's lockfile
+      # check, so they arrive in their own PR for the operator (decision #26,
+      # option 2). The remaining npm tree stays one patch/minor group that the
+      # maintenance agent may merge.
+      npm-0x:
+        patterns:
+          - "@opentelemetry/otlp-*"
+          - "@opentelemetry/exporter-*"
+          - "@oxc-project/*"
       npm:
         patterns: ["*"]
+        exclude-patterns:
+          - "@opentelemetry/otlp-*"
+          - "@opentelemetry/exporter-*"
+          - "@oxc-project/*"
     commit-message:
       prefix: "chore(deps)"
 
