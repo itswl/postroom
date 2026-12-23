@@ -76,7 +76,10 @@ Step 2 Act only when every condition below holds. If any open secret scanning al
 Dependabot PRs (judge and merge one at a time):
 - `gh api repos/{owner}/{repo}/pulls/$N --jq '.user.login=="dependabot[bot]"'` prints true, the PR is not a draft, and its base is the default branch (baseRefName from Step 1).
 - The changed files are only package.json and package-lock.json (changedFiles equals the number of entries in files). Anything else means skip, report, and file a decision issue (below): the Dockerfile (the node base image) and the GitHub Actions updates among them, because the PR checks never build the image and a workflow change is first exercised when it runs. To allow another ecosystem in your repository, name the permitted files and the way to judge the bump level right here.
+- Exception: an Actions-only Dependabot PR whose files are all under `.github/workflows/`, whose changes are only pinned-action SHA/version bumps, and whose checks are all green may be merged as above; report the runs it triggers.
+- Exception: a Dockerfile-only Dependabot PR that changes only the pinned digest of the Node base image and whose checks are all green may be merged as above; the next release's deploy check verifies the resulting image.
 - Every version change in the lockfile is a patch or minor bump. Any major change means skip. Do not inspect the diff locally: fetch package-lock.json from the base and head commits on GitHub and compare them. Each block is one && chain: when any step fails, nothing after it runs.
+  > Transitive-only exception: a 0.x minor bump of a package that is dev-only (`dev: true` in the lockfile) and does not appear in package.json may be accepted when every direct package.json change and every other lockfile change is patch or minor; list the package and its parents in the report.
 
 ```sh
 N=0                    # replace with the PR number to judge
@@ -108,6 +111,8 @@ done
 BAD=$(echo "$S" | tr ';' '\n' | sed 's/^ *[0-9]* //' | grep -vxE 'success|skipped|neutral' | tr '\n' ';')
 if [ -n "$S" ] && [ -z "$BAD" ]; then echo "checks green for PR $N: $S"; else echo "checks are not green for PR $N: ${S:-no checks reported}"; exit 1; fi
 ```
+
+> Stale-base exception: if a Dependabot PR's checks are red only because its base predates a fix now on main, its mergeable state is MERGEABLE, and the same check passes on current main, I may update the PR branch from main (`gh pr update-branch`) once, then wait for the new checks and merge only when they are all green.
 
 - Merge only when everything passes, then confirm that the state is MERGED:
 
@@ -319,14 +324,28 @@ bullet):
 - Body: background with evidence (links, SHAs, log excerpts), numbered options
   with your recommendation and why, what happens if nobody decides, and what
   you already did safely. The operator replies with a number; make that enough.
+- Frame the options for execution, not for handoff. The recommended option
+  should normally be one you can execute yourself next round once a number is
+  replied — including, where this file currently forbids the work, an option
+  that extends this file's authority for that one bounded case (quote the
+  exact wording to add, with conditions such as checks-green). Make "the
+  operator does it themselves" the recommendation only when the work is
+  inherently theirs (rotating a secret, changing the deployment pin, an
+  account setting), and say why it cannot be delegated. Recommending
+  operator-self-do merely because the current categories exclude the item
+  strands the work (2026-12-23: postroom #25–#28 were all decided that way,
+  consumed, and closed with nothing done).
 - Skipped is not settled. Anything left untouched for a reason only the
   operator can clear — a Dependabot PR this file never lets you merge (the base
   image, GitHub Actions, another ecosystem), a major bump, an alert with no fix
   you are allowed to make, a code-scanning finding that is not a single-file
   fix — gets a decision issue, one per subject (deduplicated below), with the
-  options: they take it themselves, they extend this file to let you, or it
-  stays. A skip that may clear by itself (checks pending, a draft, a dirty
-  merge state) is report-only: the item is back next round.
+  options ordered for execution: (1) extend this file to let you do it —
+  quote the exact wording, scope and conditions, and state that you will
+  execute it next round once replied to; (2) the operator takes it
+  themselves, only if the work is inherently theirs; (3) it stays. A skip
+  that may clear by itself (checks pending, a draft, a dirty merge state) is
+  report-only: the item is back next round.
 - "Stop and report" means all three. Wherever this file says stop and report,
   the report line is not the whole of it: you could not fix it, so a decision
   issue goes with it.
@@ -340,9 +359,17 @@ bullet):
 - Deduplicate: before filing, list open `needs-decision` issues; if the same
   decision is already open, comment there instead of opening a new one.
 - Consume first: at the start of every run, read open `needs-decision` issues.
-  Where the operator has replied, carry out that decision, report the result in
-  the issue, and close it. Where they have not replied, skip that item, do the
-  rest of the maintenance, and do not nag (one reminder comment after two
+  Where the operator (or the delegate on their behalf) has replied, carry out
+  that decision to completion in this run: if the chosen option extends this
+  file, first apply that bounded prompt change (its own commit), then do the
+  underlying work — open the PR, merge only when checks are green,
+  release/deploy per Steps 2–3 — report the result in the issue with
+  links/SHAs, and close it. Never close a decision merely by recording it as
+  left for the operator: leave the issue open, with a comment stating
+  exactly what remains, only when the chosen work contains a step only the
+  operator can do; do every other part, and close once that step is
+  confirmed done. Where they have not replied, skip that item, do the rest
+  of the maintenance, and do not nag (one reminder comment after two
   unanswered rounds at most).
 - Silence is the default: a routine run with no decision needed files nothing.
   Never put secrets, credentials, tokens, or private data in an issue body.
