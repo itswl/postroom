@@ -112,6 +112,8 @@ BAD=$(echo "$S" | tr ';' '\n' | sed 's/^ *[0-9]* //' | grep -vxE 'success|skippe
 if [ -n "$S" ] && [ -z "$BAD" ]; then echo "checks green for PR $N: $S"; else echo "checks are not green for PR $N: ${S:-no checks reported}"; exit 1; fi
 ```
 
+> Stale-base exception: if a Dependabot PR's checks are red only because its base predates a fix now on main, its mergeable state is MERGEABLE, and the same check passes on current main, I may update the PR branch from main (`gh pr update-branch`) once, then wait for the new checks and merge only when they are all green.
+
 - Merge only when everything passes, then confirm that the state is MERGED:
 
 ```sh
